@@ -4,7 +4,7 @@ Use the packaged release archives in `build/` and the promotional assets in `ass
 
 ## Release Packages (`npm run package:all`)
 
-- **Chrome Web Store / Microsoft Edge Add-ons / Opera Add-ons**: `build/canvas-for-chatgpt-v4.1.zip` (`chrome-mv3`)
+- **Chrome Web Store / Microsoft Edge Add-ons / Opera Add-ons**: `build/canvas-for-chatgpt-v4.2.1.zip` (`chrome-mv3`)
 - **Firefox Add-ons (AMO)**: `build/canvas-for-chatgpt-v4.0-firefox.zip` (`firefox-mv2`, includes `browser_specific_settings.gecko` with `data_collection_permissions: { required: ["none"] }`)
 
 ## Store Assets (`assets/store/`)
@@ -72,10 +72,10 @@ Canvas for ChatGPT lets you personalize chatgpt.com and chat.openai.com with zer
 ## Store Submission Steps
 
 1. **Chrome Web Store** (`https://chrome.google.com/webstore/devconsole`):
-   - Upload `build/canvas-for-chatgpt-v4.1.zip`, paste the listing copy & justifications above, upload `assets/store/screenshot-*.png` and `assets/store/promo-small-440x280.png`, set Privacy Policy URL to `https://aryantechie-007.github.io/Canvas-For-ChatGPT/privacy.html`, and submit for review.
+   - Upload `build/canvas-for-chatgpt-v4.2.1.zip`, paste the listing copy & justifications above, upload `assets/store/screenshot-*.png` and `assets/store/promo-small-440x280.png`, set Privacy Policy URL to `https://aryantechie-007.github.io/Canvas-For-ChatGPT/privacy.html`, and submit for review.
 2. **Microsoft Edge Add-ons** (`https://partner.microsoft.com/dashboard/microsoftedge`):
-   - Free registration. Upload `build/canvas-for-chatgpt-v4.1.zip`, `assets/store/icon-300.png`, screenshots, and Privacy Policy URL.
+   - Free registration. Upload `build/canvas-for-chatgpt-v4.2.1.zip`, `assets/store/icon-300.png`, screenshots, and Privacy Policy URL.
 3. **Opera Add-ons** (`https://addons.opera.com/developer/`):
-   - Free registration. Upload `build/canvas-for-chatgpt-v4.1.zip`, screenshots, and description.
+   - Free registration. Upload `build/canvas-for-chatgpt-v4.2.1.zip`, screenshots, and description.
 4. **Firefox Add-ons (AMO)** (`https://addons.mozilla.org/developers/`):
    - Free registration. Upload `build/canvas-for-chatgpt-v4.0-firefox.zip`. If AMO requests source verification for the bundled TypeScript/Plasmo build, zip the repo source (excluding `node_modules/` and `build/`) and note build steps: `Node.js 18+`, `npm ci && npm run build:firefox`.
