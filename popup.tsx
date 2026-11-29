@@ -17,6 +17,13 @@ import {
 } from "./lib/media";
 import { PRESET_BACKDROPS } from "./lib/presets";
 import {
+  DEFAULT_FILTER_SETTINGS,
+  STARTER_THEME_PROFILES,
+  areFilterSettingsDefault,
+  doesLookMatchProfile,
+  extractLookSettings
+} from "./lib/profiles";
+import {
   DEFAULT_CONFIG,
   loadConfig,
   mergeConfigPartial,
@@ -24,7 +31,62 @@ import {
   watchConfig
 } from "./lib/storage";
 import { TEXT_COLOR_PRESETS, normalizeHexColor } from "./lib/styles";
-import type { CanvasConfig, GetConfigResponse, SavedFont } from "./lib/types";
+import type {
+  CanvasConfig,
+  GetConfigResponse,
+  SavedFont,
+  ThemeProfile
+} from "./lib/types";
+
+type PopupTab = "backdrop" | "style" | "themes";
+
+const POPUP_TABS: Array<{ id: PopupTab; label: string }> = [
+  { id: "backdrop", label: "Backdrop" },
+  { id: "style", label: "Filters & Style" },
+  { id: "themes", label: "Themes" }
+];
+
+const FILTER_CONTROLS: Array<{
+  key: "brightness" | "contrast" | "saturation" | "grayscale";
+  label: string;
+  min: number;
+  max: number;
+  testId: string;
+  valueTestId: string;
+}> = [
+  {
+    key: "brightness",
+    label: "Brightness",
+    min: 0,
+    max: 200,
+    testId: "slider-brightness",
+    valueTestId: "brightness-value"
+  },
+  {
+    key: "contrast",
+    label: "Contrast",
+    min: 0,
+    max: 200,
+    testId: "slider-contrast",
+    valueTestId: "contrast-value"
+  },
+  {
+    key: "saturation",
+    label: "Saturation",
+    min: 0,
+    max: 200,
+    testId: "slider-saturation",
+    valueTestId: "saturation-value"
+  },
+  {
+    key: "grayscale",
+    label: "Grayscale",
+    min: 0,
+    max: 100,
+    testId: "slider-grayscale",
+    valueTestId: "grayscale-value"
+  }
+];
 
 function sendTabMessage<T>(
   tabId: number,
@@ -53,7 +115,6 @@ function queryActiveTab(): Promise<chrome.tabs.Tab | null> {
         const pickTab = (list: chrome.tabs.Tab[] | undefined) => {
           const current = list?.[0] ?? null;
           if (selfTab && current && current.id === selfTab.id) {
-            // Opened directly as a tab (e.g., debugging or browser tests): target most recent ChatGPT tab
             chrome.tabs.query(
               { url: ["https://chatgpt.com/*", "https://chat.openai.com/*"] },
               (chatTabs) => {
@@ -110,15 +171,40 @@ function MediaPreview({
   return <img className={className} src={url} alt="" />;
 }
 
+function describeProfileLook(
+  profile: ThemeProfile,
+  savedFonts: SavedFont[]
+): string {
+  if (profile.subtitle) return profile.subtitle;
+  const parts = [
+    `${Math.round(profile.mainImageOpacity * 100)}% bg`,
+    profile.blurAmount > 0 ? `${profile.blurAmount}px blur` : "sharp",
+    profile.sidebarFrosting > 0
+      ? `Frosted ${profile.sidebarFrosting}%`
+      : "Clean"
+  ];
+  if (profile.activeFontId) {
+    const fontName = savedFonts.find((f) => f.id === profile.activeFontId)?.name;
+    if (fontName) parts.push(fontName);
+  }
+  return parts.join(" • ");
+}
+
 export default function IndexPopup() {
+  const [activeTab, setActiveTab] = useState<PopupTab>("backdrop");
   const [cfg, setCfg] = useState<CanvasConfig>(DEFAULT_CONFIG);
   const [customUrl, setCustomUrl] = useState("");
   const [hexDraft, setHexDraft] = useState(DEFAULT_CONFIG.textColor);
+  const [profileNameDraft, setProfileNameDraft] = useState("");
   const [statusMsg, setStatusMsg] = useState<{
     text: string;
     isError?: boolean;
   } | null>(null);
   const [fontStatusMsg, setFontStatusMsg] = useState<{
+    text: string;
+    isError?: boolean;
+  } | null>(null);
+  const [profileStatusMsg, setProfileStatusMsg] = useState<{
     text: string;
     isError?: boolean;
   } | null>(null);
@@ -189,6 +275,7 @@ export default function IndexPopup() {
   }
 
   const isSidebarClean = cfg.sidebarFrosting <= 0;
+  const areFiltersDefault = areFilterSettingsDefault(cfg);
 
   async function flushPendingPartials() {
     if (isFlushingRef.current) return;
@@ -198,6 +285,7 @@ export default function IndexPopup() {
       while (pendingPartialRef.current) {
         const partial = pendingPartialRef.current;
         pendingPartialRef.current = null;
+
         const tabId = activeTabIdRef.current;
         let saved: CanvasConfig | null = null;
 
@@ -420,6 +508,47 @@ export default function IndexPopup() {
     setFontStatusMsg({ text: "Removed saved font." });
   }
 
+  function handleResetFilters() {
+    commitPartial({ ...DEFAULT_FILTER_SETTINGS });
+  }
+
+  function handleApplyProfile(profile: ThemeProfile) {
+    commitPartial({
+      enabled: true,
+      ...extractLookSettings(profile)
+    });
+    setProfileStatusMsg({ text: `Applied theme "${profile.name}".` });
+  }
+
+  function handleSaveCurrentProfile(e: React.FormEvent) {
+    e.preventDefault();
+    const latest = cfgRef.current;
+    const rawName = profileNameDraft.trim();
+    const name = (
+      rawName || `Custom Theme ${latest.savedProfiles.length + 1}`
+    ).slice(0, 36);
+
+    const newProfile: ThemeProfile = {
+      id: `profile-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      ...extractLookSettings(latest)
+    };
+
+    commitPartial({
+      savedProfiles: [newProfile, ...latest.savedProfiles]
+    });
+    setProfileNameDraft("");
+    setProfileStatusMsg({ text: `Saved profile "${newProfile.name}".` });
+  }
+
+  function handleDeleteProfile(profileId: string) {
+    const latest = cfgRef.current;
+    commitPartial({
+      savedProfiles: latest.savedProfiles.filter((p) => p.id !== profileId)
+    });
+    setProfileStatusMsg({ text: "Removed saved theme profile." });
+  }
+
   function handleOpenOptions() {
     if (chrome.runtime?.openOptionsPage) {
       chrome.runtime.openOptionsPage();
@@ -437,8 +566,10 @@ export default function IndexPopup() {
           </div>
           <div className="brand-titles">
             <h1 className="brand-title">Canvas for ChatGPT</h1>
-            <span className="brand-subtitle">
-              {cfg.enabled ? "Active on chatgpt.com" : "Paused"}
+            <span className="brand-subtitle" data-testid="header-status">
+              {cfg.enabled
+                ? "Active • Alt+Shift+C"
+                : "Paused • Alt+Shift+C"}
             </span>
           </div>
         </div>
@@ -469,394 +600,627 @@ export default function IndexPopup() {
         </div>
       </header>
 
-      <section className="panel-section">
-        <div className="section-header">
-          <h2 className="section-title">Backdrop Picker</h2>
-          <span className="section-hint">Instant apply</span>
-        </div>
+      <nav className="popup-tabs" role="tablist" aria-label="Canvas sections">
+        {POPUP_TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              data-testid={`tab-${tab.id}`}
+              className={`popup-tab-btn ${isActive ? "active" : ""}`}
+              onClick={() => setActiveTab(tab.id)}>
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
 
-        <div className="preset-grid">
-          {PRESET_BACKDROPS.map((preset) => {
-            const isSelected = cfg.backgroundImageUrl === preset.url;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                data-testid={`preset-${preset.id}`}
-                className={`preset-card ${isSelected ? "selected" : ""}`}
-                onClick={() => applyWallpaper(preset.url)}>
-                <img
-                  className="preset-thumb"
-                  src={preset.url}
-                  alt={preset.name}
-                />
-                <div className="preset-meta">
-                  <span>{preset.name}</span>
-                  {preset.kind === "gif" && (
-                    <span className="badge-gif">GIF</span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="upload-row">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={ACCEPTED_MEDIA_INPUT}
-            data-testid="upload-media-input"
-            style={{ display: "none" }}
-            onChange={handleFileUpload}
-          />
-          <button
-            type="button"
-            className="btn btn-full"
-            data-testid="upload-media-btn"
-            title="Upload local image, GIF, or MP4/WEBM/OGG/MOV video"
-            onClick={() => fileInputRef.current?.click()}>
-            Upload Media (Image, GIF, Video)
-          </button>
-        </div>
-
-        <form className="url-form" onSubmit={handleApplyCustomUrl}>
-          <input
-            type="text"
-            className="url-input"
-            data-testid="custom-url-input"
-            placeholder="Custom Web URL (image, GIF, or video)..."
-            value={customUrl}
-            onChange={(e) => setCustomUrl(e.target.value)}
-          />
-          <button
-            type="submit"
-            className="btn btn-primary"
-            data-testid="custom-url-apply">
-            Apply
-          </button>
-        </form>
-
-        {statusMsg && (
-          <div
-            className={`status-msg ${statusMsg.isError ? "error" : ""}`}
-            data-testid="status-message">
-            {statusMsg.text}
-          </div>
-        )}
-
-        {cfg.savedBackgrounds.length > 0 && (
-          <>
-            <div className="section-header" style={{ marginTop: 4 }}>
-              <span className="section-title">Saved Backgrounds</span>
-              <span className="section-hint">
-                {cfg.savedBackgrounds.length} saved
-              </span>
+      {activeTab === "backdrop" && (
+        <div className="tab-panel" role="tabpanel">
+          <section className="panel-section">
+            <div className="section-header">
+              <h2 className="section-title">Backdrop Picker</h2>
+              <span className="section-hint">Instant apply</span>
             </div>
-            <div className="saved-grid" data-testid="saved-backgrounds-list">
-              {cfg.savedBackgrounds.map((url, idx) => {
-                const isSelected = cfg.backgroundImageUrl === url;
-                return (
-                  <div
-                    key={url}
-                    className={`saved-item ${isSelected ? "selected" : ""}`}
-                    data-testid={`saved-item-${idx}`}>
-                    <button
-                      type="button"
-                      className="saved-apply-btn"
-                      title="Apply saved background"
-                      onClick={() => applyWallpaper(url)}>
-                      <MediaPreview url={url} className="saved-media" />
-                    </button>
-                    <button
-                      type="button"
-                      className="saved-delete-btn"
-                      data-testid={`saved-delete-${idx}`}
-                      aria-label="Delete saved background"
-                      title="Delete saved background"
-                      onClick={() => handleDeleteSaved(url)}>
-                      ✕
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </section>
 
-      <section className="panel-section">
-        <div className="section-header">
-          <h2 className="section-title">Visual Controls</h2>
-          <span className="section-hint">Real-time</span>
-        </div>
-
-        <label className="slider-row">
-          <div className="slider-meta">
-            <span>Image Opacity</span>
-            <span className="slider-value">
-              {cfg.mainImageOpacity.toFixed(2)}
-            </span>
-          </div>
-          <input
-            type="range"
-            className="range-input"
-            data-testid="slider-opacity"
-            min={0}
-            max={1}
-            step={0.01}
-            value={cfg.mainImageOpacity}
-            onChange={(e) =>
-              commitPartial({ mainImageOpacity: parseFloat(e.target.value) })
-            }
-          />
-        </label>
-
-        <label className="slider-row">
-          <div className="slider-meta">
-            <span>Image Blur</span>
-            <span className="slider-value">{cfg.blurAmount}px</span>
-          </div>
-          <input
-            type="range"
-            className="range-input"
-            data-testid="slider-blur"
-            min={0}
-            max={100}
-            step={1}
-            value={cfg.blurAmount}
-            onChange={(e) =>
-              commitPartial({ blurAmount: parseInt(e.target.value, 10) })
-            }
-          />
-        </label>
-
-        <label className="slider-row">
-          <div className="slider-meta">
-            <span>Gradient Opacity</span>
-            <span className="slider-value">
-              {cfg.gradientOpacity.toFixed(2)}
-            </span>
-          </div>
-          <input
-            type="range"
-            className="range-input"
-            data-testid="slider-gradient"
-            min={0}
-            max={1}
-            step={0.01}
-            value={cfg.gradientOpacity}
-            onChange={(e) =>
-              commitPartial({ gradientOpacity: parseFloat(e.target.value) })
-            }
-          />
-        </label>
-
-        <div className="sidebar-control-group">
-          <div className="slider-meta">
-            <span>Sidebar Style</span>
-            <div
-              className="sidebar-mode-pills"
-              role="group"
-              aria-label="Sidebar style">
-              <button
-                type="button"
-                data-testid="sidebar-mode-clean"
-                className={`sidebar-mode-btn ${isSidebarClean ? "active" : ""}`}
-                onClick={() => commitPartial({ sidebarFrosting: 0 })}>
-                Clean
-              </button>
-              <button
-                type="button"
-                data-testid="sidebar-mode-frosted"
-                className={`sidebar-mode-btn ${!isSidebarClean ? "active" : ""}`}
-                onClick={() =>
-                  commitPartial({
-                    sidebarFrosting:
-                      lastFrostingRef.current > 0
-                        ? lastFrostingRef.current
-                        : DEFAULT_CONFIG.sidebarFrosting
-                  })
-                }>
-                Frosted
-              </button>
-            </div>
-          </div>
-
-          <label className="slider-row">
-            <div className="slider-meta">
-              <span>Sidebar Frosting</span>
-              <span
-                className="slider-value"
-                data-testid="sidebar-frosting-value">
-                {isSidebarClean ? "Clean (0%)" : `${cfg.sidebarFrosting}%`}
-              </span>
-            </div>
-            <input
-              type="range"
-              className="range-input"
-              data-testid="slider-sidebar-frosting"
-              min={0}
-              max={100}
-              step={1}
-              value={cfg.sidebarFrosting}
-              onChange={(e) =>
-                commitPartial({
-                  sidebarFrosting: parseInt(e.target.value, 10)
-                })
-              }
-            />
-          </label>
-        </div>
-
-        <div className="text-color-control-group">
-          <div className="slider-meta">
-            <span>Text Color</span>
-            <div className="text-color-meta-actions">
-              <span className="slider-value" data-testid="text-color-value">
-                {cfg.textColor ? cfg.textColor.toUpperCase() : "Auto"}
-              </span>
-              <button
-                type="button"
-                data-testid="text-color-default"
-                className={`sidebar-mode-btn ${!cfg.textColor ? "active" : ""}`}
-                onClick={() => handleSelectTextColor("")}>
-                Default
-              </button>
-            </div>
-          </div>
-
-          <div className="text-color-controls-row">
-            <label
-              className="color-picker-wrap"
-              title="Pick custom page text color">
-              <input
-                type="color"
-                className="color-picker-input"
-                data-testid="text-color-picker"
-                aria-label="Custom page text color picker"
-                value={cfg.textColor || "#ececec"}
-                onChange={(e) => handleSelectTextColor(e.target.value)}
-              />
-            </label>
-
-            <input
-              type="text"
-              className="hex-color-input"
-              data-testid="text-color-hex"
-              aria-label="Custom text color hex code"
-              placeholder="#ececec"
-              maxLength={7}
-              value={hexDraft}
-              onChange={(e) => handleHexInputChange(e.target.value)}
-              onBlur={commitHexDraft}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  commitHexDraft();
-                }
-              }}
-            />
-
-            <div
-              className="color-swatch-row"
-              role="group"
-              aria-label="Quick text color presets">
-              {TEXT_COLOR_PRESETS.map((preset) => {
-                const isSelected = cfg.textColor === preset.hex;
+            <div className="preset-grid">
+              {PRESET_BACKDROPS.map((preset) => {
+                const isSelected = cfg.backgroundImageUrl === preset.url;
                 return (
                   <button
                     key={preset.id}
                     type="button"
-                    data-testid={`text-color-swatch-${preset.id}`}
-                    className={`color-swatch-btn ${isSelected ? "selected" : ""}`}
-                    style={{ backgroundColor: preset.hex }}
-                    title={`${preset.label} (${preset.hex})`}
-                    aria-label={`${preset.label} (${preset.hex})`}
-                    aria-pressed={isSelected}
-                    onClick={() => handleSelectTextColor(preset.hex)}
-                  />
+                    data-testid={`preset-${preset.id}`}
+                    className={`preset-card ${isSelected ? "selected" : ""}`}
+                    onClick={() => applyWallpaper(preset.url)}>
+                    <img
+                      className="preset-thumb"
+                      src={preset.url}
+                      alt={preset.name}
+                    />
+                    <div className="preset-meta">
+                      <span>{preset.name}</span>
+                      {preset.kind === "gif" && (
+                        <span className="badge-gif">GIF</span>
+                      )}
+                    </div>
+                  </button>
                 );
               })}
             </div>
-          </div>
-        </div>
 
-        <div className="font-control-group">
-          <div className="slider-meta">
-            <span>Chat Font</span>
-            <div className="text-color-meta-actions">
-              <span className="slider-value" data-testid="font-value">
-                {cfg.savedFonts.find((f) => f.id === cfg.activeFontId)?.name ||
-                  "Auto"}
-              </span>
+            <div className="upload-row">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={ACCEPTED_MEDIA_INPUT}
+                data-testid="upload-media-input"
+                style={{ display: "none" }}
+                onChange={handleFileUpload}
+              />
               <button
                 type="button"
-                data-testid="font-default"
-                className={`sidebar-mode-btn ${!cfg.activeFontId ? "active" : ""}`}
-                onClick={() => handleSelectFont("")}>
-                Default
+                className="btn btn-full"
+                data-testid="upload-media-btn"
+                title="Upload local image, GIF, or MP4/WEBM/OGG/MOV video"
+                onClick={() => fileInputRef.current?.click()}>
+                Upload Media (Image, GIF, Video)
               </button>
             </div>
-          </div>
 
-          <input
-            ref={fontInputRef}
-            type="file"
-            accept={ACCEPTED_FONT_INPUT}
-            data-testid="upload-font-input"
-            style={{ display: "none" }}
-            onChange={handleFontUpload}
-          />
-          <button
-            type="button"
-            className="btn btn-full font-upload-btn"
-            data-testid="upload-font-btn"
-            onClick={() => fontInputRef.current?.click()}>
-            Upload Font (.woff2, .woff, .ttf, .otf)
-          </button>
+            <form className="url-form" onSubmit={handleApplyCustomUrl}>
+              <input
+                type="text"
+                className="url-input"
+                data-testid="custom-url-input"
+                placeholder="Custom Web URL (image, GIF, or video)..."
+                value={customUrl}
+                onChange={(e) => setCustomUrl(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="btn btn-primary"
+                data-testid="custom-url-apply">
+                Apply
+              </button>
+            </form>
 
-          {fontStatusMsg && (
-            <div
-              className={`status-msg ${fontStatusMsg.isError ? "error" : ""}`}
-              data-testid="font-status-message">
-              {fontStatusMsg.text}
+            {statusMsg && (
+              <div
+                className={`status-msg ${statusMsg.isError ? "error" : ""}`}
+                data-testid="status-message">
+                {statusMsg.text}
+              </div>
+            )}
+
+            {cfg.savedBackgrounds.length > 0 && (
+              <>
+                <div className="section-header" style={{ marginTop: 2 }}>
+                  <span className="section-title">Saved Backgrounds</span>
+                  <span className="section-hint">
+                    {cfg.savedBackgrounds.length} saved
+                  </span>
+                </div>
+                <div className="saved-grid" data-testid="saved-backgrounds-list">
+                  {cfg.savedBackgrounds.map((url, idx) => {
+                    const isSelected = cfg.backgroundImageUrl === url;
+                    return (
+                      <div
+                        key={url}
+                        className={`saved-item ${isSelected ? "selected" : ""}`}
+                        data-testid={`saved-item-${idx}`}>
+                        <button
+                          type="button"
+                          className="saved-apply-btn"
+                          title="Apply saved background"
+                          onClick={() => applyWallpaper(url)}>
+                          <MediaPreview url={url} className="saved-media" />
+                        </button>
+                        <button
+                          type="button"
+                          className="saved-delete-btn"
+                          data-testid={`saved-delete-${idx}`}
+                          aria-label="Delete saved background"
+                          title="Delete saved background"
+                          onClick={() => handleDeleteSaved(url)}>
+                          ✕
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </section>
+
+          <section className="panel-section">
+            <div className="section-header">
+              <h2 className="section-title">Blend &amp; Quick Toggle</h2>
+              <span className="section-hint">Real-time</span>
             </div>
-          )}
 
-          {cfg.savedFonts.length > 0 && (
-            <div className="saved-fonts-row" data-testid="saved-fonts-list">
-              {cfg.savedFonts.map((font, idx) => {
-                const isSelected = cfg.activeFontId === font.id;
-                return (
-                  <div
-                    key={font.id}
-                    className={`saved-font-chip ${isSelected ? "selected" : ""}`}
-                    data-testid={`saved-font-${idx}`}>
-                    <button
-                      type="button"
-                      className="saved-font-apply"
-                      data-testid={`saved-font-apply-${idx}`}
-                      title={`Apply ${font.name}`}
-                      onClick={() => handleSelectFont(font.id)}>
-                      {font.name}
-                    </button>
-                    <button
-                      type="button"
-                      className="saved-font-delete"
-                      data-testid={`saved-font-delete-${idx}`}
-                      aria-label={`Remove ${font.name}`}
-                      title={`Remove ${font.name}`}
-                      onClick={() => handleDeleteFont(font.id)}>
-                      ✕
-                    </button>
+            <label className="slider-row">
+              <div className="slider-meta">
+                <span>Image Opacity</span>
+                <span className="slider-value">
+                  {cfg.mainImageOpacity.toFixed(2)}
+                </span>
+              </div>
+              <input
+                type="range"
+                className="range-input"
+                data-testid="slider-opacity"
+                min={0}
+                max={1}
+                step={0.01}
+                value={cfg.mainImageOpacity}
+                onChange={(e) =>
+                  commitPartial({
+                    mainImageOpacity: parseFloat(e.target.value)
+                  })
+                }
+              />
+            </label>
+
+            <label className="slider-row">
+              <div className="slider-meta">
+                <span>Image Blur</span>
+                <span className="slider-value">{cfg.blurAmount}px</span>
+              </div>
+              <input
+                type="range"
+                className="range-input"
+                data-testid="slider-blur"
+                min={0}
+                max={100}
+                step={1}
+                value={cfg.blurAmount}
+                onChange={(e) =>
+                  commitPartial({ blurAmount: parseInt(e.target.value, 10) })
+                }
+              />
+            </label>
+
+            <label className="slider-row">
+              <div className="slider-meta">
+                <span>Gradient Opacity</span>
+                <span className="slider-value">
+                  {cfg.gradientOpacity.toFixed(2)}
+                </span>
+              </div>
+              <input
+                type="range"
+                className="range-input"
+                data-testid="slider-gradient"
+                min={0}
+                max={1}
+                step={0.01}
+                value={cfg.gradientOpacity}
+                onChange={(e) =>
+                  commitPartial({ gradientOpacity: parseFloat(e.target.value) })
+                }
+              />
+            </label>
+
+            <div className="quick-toggle-setting-row">
+              <div className="quick-toggle-copy">
+                <span className="quick-toggle-title">
+                  On-Page Quick Toggle
+                </span>
+                <span className="kbd-pill" title="Keyboard shortcut">
+                  Alt+Shift+C
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={cfg.showQuickToggle}
+                aria-label="Show floating quick toggle button on ChatGPT"
+                data-testid="quick-toggle-switch"
+                className="switch-btn switch-btn-sm"
+                onClick={() =>
+                  commitPartial({ showQuickToggle: !cfg.showQuickToggle })
+                }>
+                <span className="switch-thumb" />
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeTab === "style" && (
+        <div className="tab-panel" role="tabpanel">
+          <section className="panel-section">
+            <div className="section-header">
+              <h2 className="section-title">Wallpaper Filters</h2>
+              <button
+                type="button"
+                data-testid="filters-reset"
+                disabled={areFiltersDefault}
+                className="sidebar-mode-btn"
+                onClick={handleResetFilters}>
+                Reset Filters
+              </button>
+            </div>
+
+            <div className="filter-grid">
+              {FILTER_CONTROLS.map((ctrl) => (
+                <label key={ctrl.key} className="slider-row">
+                  <div className="slider-meta">
+                    <span>{ctrl.label}</span>
+                    <span
+                      className="slider-value"
+                      data-testid={ctrl.valueTestId}>
+                      {cfg[ctrl.key]}%
+                    </span>
                   </div>
+                  <input
+                    type="range"
+                    className="range-input"
+                    data-testid={ctrl.testId}
+                    min={ctrl.min}
+                    max={ctrl.max}
+                    step={1}
+                    value={cfg[ctrl.key]}
+                    onChange={(e) =>
+                      commitPartial({
+                        [ctrl.key]: parseInt(e.target.value, 10)
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <section className="panel-section">
+            <div className="sidebar-control-group sidebar-group-first">
+              <div className="slider-meta">
+                <span>Sidebar Style</span>
+                <div
+                  className="sidebar-mode-pills"
+                  role="group"
+                  aria-label="Sidebar style">
+                  <button
+                    type="button"
+                    data-testid="sidebar-mode-clean"
+                    className={`sidebar-mode-btn ${isSidebarClean ? "active" : ""}`}
+                    onClick={() => commitPartial({ sidebarFrosting: 0 })}>
+                    Clean
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="sidebar-mode-frosted"
+                    className={`sidebar-mode-btn ${!isSidebarClean ? "active" : ""}`}
+                    onClick={() =>
+                      commitPartial({
+                        sidebarFrosting:
+                          lastFrostingRef.current > 0
+                            ? lastFrostingRef.current
+                            : DEFAULT_CONFIG.sidebarFrosting
+                      })
+                    }>
+                    Frosted
+                  </button>
+                </div>
+              </div>
+
+              <label className="slider-row">
+                <div className="slider-meta">
+                  <span>Sidebar Frosting</span>
+                  <span
+                    className="slider-value"
+                    data-testid="sidebar-frosting-value">
+                    {isSidebarClean ? "Clean (0%)" : `${cfg.sidebarFrosting}%`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  className="range-input"
+                  data-testid="slider-sidebar-frosting"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={cfg.sidebarFrosting}
+                  onChange={(e) =>
+                    commitPartial({
+                      sidebarFrosting: parseInt(e.target.value, 10)
+                    })
+                  }
+                />
+              </label>
+            </div>
+
+            <div className="text-color-control-group">
+              <div className="slider-meta">
+                <span>Text Color</span>
+                <div className="text-color-meta-actions">
+                  <span className="slider-value" data-testid="text-color-value">
+                    {cfg.textColor ? cfg.textColor.toUpperCase() : "Auto"}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="text-color-default"
+                    className={`sidebar-mode-btn ${!cfg.textColor ? "active" : ""}`}
+                    onClick={() => handleSelectTextColor("")}>
+                    Default
+                  </button>
+                </div>
+              </div>
+
+              <div className="text-color-controls-row">
+                <label
+                  className="color-picker-wrap"
+                  title="Pick custom page text color">
+                  <input
+                    type="color"
+                    className="color-picker-input"
+                    data-testid="text-color-picker"
+                    aria-label="Custom page text color picker"
+                    value={cfg.textColor || "#ececec"}
+                    onChange={(e) => handleSelectTextColor(e.target.value)}
+                  />
+                </label>
+
+                <input
+                  type="text"
+                  className="hex-color-input"
+                  data-testid="text-color-hex"
+                  aria-label="Custom text color hex code"
+                  placeholder="#ececec"
+                  maxLength={7}
+                  value={hexDraft}
+                  onChange={(e) => handleHexInputChange(e.target.value)}
+                  onBlur={commitHexDraft}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      commitHexDraft();
+                    }
+                  }}
+                />
+
+                <div
+                  className="color-swatch-row"
+                  role="group"
+                  aria-label="Quick text color presets">
+                  {TEXT_COLOR_PRESETS.map((preset) => {
+                    const isSelected = cfg.textColor === preset.hex;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        data-testid={`text-color-swatch-${preset.id}`}
+                        className={`color-swatch-btn ${isSelected ? "selected" : ""}`}
+                        style={{ backgroundColor: preset.hex }}
+                        title={`${preset.label} (${preset.hex})`}
+                        aria-label={`${preset.label} (${preset.hex})`}
+                        aria-pressed={isSelected}
+                        onClick={() => handleSelectTextColor(preset.hex)}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="font-control-group">
+              <div className="slider-meta">
+                <span>Chat Font</span>
+                <div className="text-color-meta-actions">
+                  <span className="slider-value" data-testid="font-value">
+                    {cfg.savedFonts.find((f) => f.id === cfg.activeFontId)
+                      ?.name || "Auto"}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="font-default"
+                    className={`sidebar-mode-btn ${!cfg.activeFontId ? "active" : ""}`}
+                    onClick={() => handleSelectFont("")}>
+                    Default
+                  </button>
+                </div>
+              </div>
+
+              <input
+                ref={fontInputRef}
+                type="file"
+                accept={ACCEPTED_FONT_INPUT}
+                data-testid="upload-font-input"
+                style={{ display: "none" }}
+                onChange={handleFontUpload}
+              />
+              <button
+                type="button"
+                className="btn btn-full font-upload-btn"
+                data-testid="upload-font-btn"
+                onClick={() => fontInputRef.current?.click()}>
+                Upload Font (.woff2, .woff, .ttf, .otf)
+              </button>
+
+              {fontStatusMsg && (
+                <div
+                  className={`status-msg ${fontStatusMsg.isError ? "error" : ""}`}
+                  data-testid="font-status-message">
+                  {fontStatusMsg.text}
+                </div>
+              )}
+
+              {cfg.savedFonts.length > 0 && (
+                <div className="saved-fonts-row" data-testid="saved-fonts-list">
+                  {cfg.savedFonts.map((font, idx) => {
+                    const isSelected = cfg.activeFontId === font.id;
+                    return (
+                      <div
+                        key={font.id}
+                        className={`saved-font-chip ${isSelected ? "selected" : ""}`}
+                        data-testid={`saved-font-${idx}`}>
+                        <button
+                          type="button"
+                          className="saved-font-apply"
+                          data-testid={`saved-font-apply-${idx}`}
+                          title={`Apply ${font.name}`}
+                          onClick={() => handleSelectFont(font.id)}>
+                          {font.name}
+                        </button>
+                        <button
+                          type="button"
+                          className="saved-font-delete"
+                          data-testid={`saved-font-delete-${idx}`}
+                          aria-label={`Remove ${font.name}`}
+                          title={`Remove ${font.name}`}
+                          onClick={() => handleDeleteFont(font.id)}>
+                          ✕
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeTab === "themes" && (
+        <div className="tab-panel" role="tabpanel">
+          <section className="panel-section">
+            <div className="section-header">
+              <h2 className="section-title">Starter Themes</h2>
+              <span className="section-hint">One-click full look</span>
+            </div>
+
+            <div className="starter-profiles-grid">
+              {STARTER_THEME_PROFILES.map((profile) => {
+                const isSelected = doesLookMatchProfile(cfg, profile);
+                return (
+                  <button
+                    key={profile.id}
+                    type="button"
+                    data-testid={`profile-${profile.id}`}
+                    className={`profile-card ${isSelected ? "selected" : ""}`}
+                    onClick={() => handleApplyProfile(profile)}>
+                    <div className="profile-preview-wrap">
+                      <MediaPreview
+                        url={profile.backgroundImageUrl}
+                        className="profile-thumb"
+                      />
+                      <span
+                        className="profile-color-dot"
+                        style={{
+                          backgroundColor: profile.textColor || "#ececec"
+                        }}
+                        title={
+                          profile.textColor
+                            ? `Text ${profile.textColor}`
+                            : "Auto text color"
+                        }
+                      />
+                    </div>
+                    <div className="profile-meta">
+                      <span className="profile-name">{profile.name}</span>
+                      <span className="profile-sub">
+                        {describeProfileLook(profile, cfg.savedFonts)}
+                      </span>
+                    </div>
+                  </button>
                 );
               })}
             </div>
-          )}
+          </section>
+
+          <section className="panel-section">
+            <div className="section-header">
+              <h2 className="section-title">Custom Theme Profiles</h2>
+              <span className="section-hint">
+                {cfg.savedProfiles.length} saved
+              </span>
+            </div>
+
+            <form className="url-form" onSubmit={handleSaveCurrentProfile}>
+              <input
+                type="text"
+                className="url-input"
+                data-testid="profile-name-input"
+                maxLength={36}
+                placeholder="Name current look (e.g. Late Night)..."
+                value={profileNameDraft}
+                onChange={(e) => setProfileNameDraft(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="btn btn-primary"
+                data-testid="profile-save-btn">
+                Save
+              </button>
+            </form>
+
+            {profileStatusMsg && (
+              <div
+                className={`status-msg ${profileStatusMsg.isError ? "error" : ""}`}
+                data-testid="profile-status-message">
+                {profileStatusMsg.text}
+              </div>
+            )}
+
+            {cfg.savedProfiles.length > 0 ? (
+              <div
+                className="saved-profiles-list"
+                data-testid="saved-profiles-list">
+                {cfg.savedProfiles.map((profile, idx) => {
+                  const isSelected = doesLookMatchProfile(cfg, profile);
+                  return (
+                    <div
+                      key={profile.id}
+                      className={`saved-profile-row ${isSelected ? "selected" : ""}`}
+                      data-testid={`saved-profile-${idx}`}>
+                      <button
+                        type="button"
+                        className="saved-profile-apply"
+                        data-testid={`saved-profile-apply-${idx}`}
+                        onClick={() => handleApplyProfile(profile)}>
+                        <MediaPreview
+                          url={profile.backgroundImageUrl}
+                          className="saved-profile-thumb"
+                        />
+                        <span
+                          className="saved-profile-swatch"
+                          style={{
+                            backgroundColor: profile.textColor || "#ececec"
+                          }}
+                        />
+                        <div className="saved-profile-info">
+                          <span className="profile-name">{profile.name}</span>
+                          <span className="profile-sub">
+                            {describeProfileLook(profile, cfg.savedFonts)}
+                          </span>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        className="saved-profile-delete"
+                        data-testid={`saved-profile-delete-${idx}`}
+                        aria-label={`Delete ${profile.name}`}
+                        title={`Delete ${profile.name}`}
+                        onClick={() => handleDeleteProfile(profile.id)}>
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="empty-profiles-hint">
+                Configure any wallpaper, filters, frosting, text color, and font,
+                then save it here to switch looks in one click.
+              </p>
+            )}
+          </section>
         </div>
-      </section>
+      )}
     </div>
   );
 }

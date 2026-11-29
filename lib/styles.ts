@@ -8,6 +8,8 @@ export const STYLE_ELEMENT_ID = "canvas-for-chatgpt-styles";
 export const BACKDROP_ELEMENT_ID = "canvas-for-chatgpt-backdrop";
 export const MEDIA_ELEMENT_ID = "canvas-for-chatgpt-media";
 export const GRADIENT_ELEMENT_ID = "canvas-for-chatgpt-gradient";
+export const QUICK_TOGGLE_ELEMENT_ID = "canvas-for-chatgpt-quick-toggle";
+export const TOAST_ELEMENT_ID = "canvas-for-chatgpt-toast";
 
 export const COMPOSER_ATTR = "data-canvas-chatgpt-composer";
 export const COMPOSER_BOUND_ATTR = "data-canvas-chatgpt-composer-bound";
@@ -137,7 +139,7 @@ html.${ROOT_ENABLED_CLASS}.${ROOT_LIGHT_CLASS} #${GRADIENT_ELEMENT_ID} {
 }
 
 /* Keep React shell above backdrop without trapping Radix portals or modals */
-html.${ROOT_ENABLED_CLASS} body > div:not(#${BACKDROP_ELEMENT_ID}):not([data-radix-portal]):not([role="dialog"]),
+html.${ROOT_ENABLED_CLASS} body > div:not(#${BACKDROP_ELEMENT_ID}):not(#${QUICK_TOGGLE_ELEMENT_ID}):not(#${TOAST_ELEMENT_ID}):not([data-radix-portal]):not([role="dialog"]),
 html.${ROOT_ENABLED_CLASS} body > main,
 html.${ROOT_ENABLED_CLASS} body > section {
   position: relative;

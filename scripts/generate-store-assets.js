@@ -246,7 +246,7 @@ function buildShowcaseChatGptHtml() {
     <main role="main">
       <header data-testid="page-header">
         <span>ChatGPT ▾</span>
-        <span class="pill-badge">Canvas v4.3.0</span>
+        <span class="pill-badge">Canvas v4.4.0</span>
       </header>
       <section class="thread">
         <div class="user-msg">
@@ -352,12 +352,12 @@ function buildPromoHtml(width, height, isMarquee, iconDataUrl, bgDataUrl) {
         <span class="eyebrow">100% Client-Side • Zero Lag</span>
       </div>
       <h1>Canvas for ChatGPT</h1>
-      <p>Custom images, animated GIFs, video backdrops, Clean/Frosted sidebars, custom text colors &amp; uploaded fonts.</p>
+      <p>Custom wallpapers, optical filters, theme profiles, Alt+Shift+C quick toggle, custom fonts &amp; frosted sidebars.</p>
       <div class="chips">
-        <span class="chip">Offline Presets</span>
-        <span class="chip">Custom Text Color</span>
-        <span class="chip">Custom Chat Fonts</span>
-        <span class="chip">Clean / Frosted Sidebar</span>
+        <span class="chip">Wallpaper Filters</span>
+        <span class="chip">Theme Profiles</span>
+        <span class="chip">Alt+Shift+C Toggle</span>
+        <span class="chip">Custom Fonts &amp; Colors</span>
       </div>
     </div>
     ${
@@ -502,8 +502,13 @@ async function run() {
       popupSession,
       `(() => {
         document.querySelector('[data-testid="preset-space"]')?.click();
-        document.querySelector('[data-testid="sidebar-mode-clean"]')?.click();
+        document.querySelector('[data-testid="tab-style"]')?.click();
       })()`
+    );
+    await new Promise((r) => setTimeout(r, 150));
+    await cdp.evalIn(
+      popupSession,
+      `document.querySelector('[data-testid="sidebar-mode-clean"]')?.click()`
     );
     await cdp.send("Target.activateTarget", { targetId: chatTargetId });
     await new Promise((r) => setTimeout(r, 500));
@@ -516,10 +521,17 @@ async function run() {
     // Screenshot 3: Popup framed cleanly over live Twilight Peaks canvas
     await cdp.evalIn(
       popupSession,
-      `(() => {
-        document.querySelector('[data-testid="preset-mountain"]')?.click();
-        document.querySelector('[data-testid="sidebar-mode-frosted"]')?.click();
-      })()`
+      `document.querySelector('[data-testid="sidebar-mode-frosted"]')?.click()`
+    );
+    await new Promise((r) => setTimeout(r, 120));
+    await cdp.evalIn(
+      popupSession,
+      `document.querySelector('[data-testid="tab-backdrop"]')?.click()`
+    );
+    await new Promise((r) => setTimeout(r, 120));
+    await cdp.evalIn(
+      popupSession,
+      `document.querySelector('[data-testid="preset-mountain"]')?.click()`
     );
     await new Promise((r) => setTimeout(r, 500));
     const popupHeight = await cdp.evalIn(

@@ -37,12 +37,17 @@ function zipDirectory(sourceDir, outZipPath) {
     fs.unlinkSync(outZipPath);
   }
   if (process.platform === "win32") {
-    const src = sourceDir.replace(/'/g, "''");
-    const dst = outZipPath.replace(/'/g, "''");
-    execSync(
-      `powershell -NoProfile -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory('${src}', '${dst}')"`,
-      { stdio: "inherit" }
-    );
+    const src = path.resolve(sourceDir).replace(/'/g, "''");
+    const dst = path.resolve(outZipPath).replace(/'/g, "''");
+    // Enforce POSIX forward slashes so WebExtension validators (Chrome & Firefox AMO) read subdirectories cleanly
+    const ps = [
+      "Add-Type -AssemblyName System.IO.Compression",
+      "Add-Type -AssemblyName System.IO.Compression.FileSystem",
+      `$src = '${src}'`,
+      `$zip = [System.IO.Compression.ZipFile]::Open('${dst}', [System.IO.Compression.ZipArchiveMode]::Create)`,
+      "try { Get-ChildItem -Path $src -Recurse -File | ForEach-Object { $rel = $_.FullName.Substring($src.Length).TrimStart('\\', '/') -replace '\\\\', '/'; [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null } } finally { $zip.Dispose() }"
+    ].join("; ");
+    execSync(`powershell -NoProfile -Command "${ps}"`, { stdio: "inherit" });
   } else {
     execSync(`zip -r -q "${outZipPath}" .`, { cwd: sourceDir, stdio: "inherit" });
   }

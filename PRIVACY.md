@@ -8,7 +8,7 @@
 
 - **No personal data collected:** Canvas for ChatGPT does **not** collect, read, log, transmit, or sell your ChatGPT prompts, AI responses, browsing history, IP address, cookies, or account details.
 - **No analytics or telemetry:** The extension contains zero analytics SDKs, crash trackers, ads, or external API endpoints.
-- **Local-only storage:** Your selected background URL, uploaded media and font files (stored locally as data URLs), saved backdrop gallery, and visual settings (image opacity, image blur, gradient opacity, sidebar frosting, custom text color, and active font) are stored solely on your device in `chrome.storage.local` (or `browser.storage.local` in Firefox).
+- **Local-only storage:** Your selected background URL, uploaded media and font files (stored locally as data URLs), saved backdrop gallery, custom theme profiles, and visual settings (image opacity, blur, brightness, contrast, saturation, grayscale, gradient opacity, sidebar frosting, quick toggle visibility, custom text color, and active font) are stored solely on your device in `chrome.storage.local` (or `browser.storage.local` in Firefox).
 
 ## Permissions Explained
 

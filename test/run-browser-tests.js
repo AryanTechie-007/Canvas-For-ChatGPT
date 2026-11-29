@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * End-to-end Chromium Manifest V3, CDP & zero-lag streaming verification suite
- * for Canvas for ChatGPT v4.3.0.
+ * for Canvas for ChatGPT v4.4.0.
  */
 
 const assert = require("node:assert/strict");
@@ -263,11 +263,21 @@ function verifyManifestV3Build() {
   assert.equal(manifest.manifest_version, 3, "manifest_version must be 3");
   assert.equal(manifest.name, "Canvas for ChatGPT");
   assert.equal(manifest.version, pkg.version);
-  assert.equal(manifest.version_name, "v4.3.0");
+  assert.equal(manifest.version_name, "v4.4.0");
   assert.equal(
     manifest.browser_specific_settings,
     undefined,
     "Chromium manifest should not contain browser_specific_settings"
+  );
+  assert.ok(
+    manifest.background?.service_worker &&
+      fs.existsSync(path.join(DIST_DIR, manifest.background.service_worker)),
+    "Chromium MV3 build missing background service worker file"
+  );
+  assert.equal(
+    manifest.commands?.["toggle-canvas"]?.suggested_key?.default,
+    "Alt+Shift+C",
+    "Chromium manifest missing Alt+Shift+C toggle-canvas command"
   );
 
   const versionParts = String(manifest.version || "").split(".");
@@ -353,6 +363,22 @@ function verifyManifestV3Build() {
     "Firefox MV2 manifest missing ChatGPT host permissions"
   );
   assert.ok(ffManifest.browser_action?.default_popup, "Missing Firefox browser_action.default_popup");
+  assert.ok(
+    Array.isArray(ffManifest.background?.scripts) &&
+      ffManifest.background.scripts.length > 0,
+    "Missing Firefox MV2 background scripts"
+  );
+  for (const bgScript of ffManifest.background.scripts) {
+    assert.ok(
+      fs.existsSync(path.join(ffDistDir, bgScript)),
+      `Missing Firefox background script ${bgScript}`
+    );
+  }
+  assert.equal(
+    ffManifest.commands?.["toggle-canvas"]?.suggested_key?.default,
+    "Alt+Shift+C",
+    "Firefox manifest missing Alt+Shift+C toggle-canvas command"
+  );
   for (const jsFile of ffManifest.content_scripts?.[0]?.js || []) {
     assert.ok(
       fs.existsSync(path.join(ffDistDir, jsFile)),
@@ -724,6 +750,164 @@ async function runTests() {
       filter: "blur(18px)",
       gradOpacity: "0.77"
     });
+
+    // Verify popup height fits comfortably on Backdrop tab and test Quick Toggle + Alt+Shift+C shortcut
+    const backdropTabHeight = await cdp.evalInSession(
+      popupSession,
+      `document.querySelector(".popup-shell").getBoundingClientRect().height`
+    );
+    assert.ok(
+      backdropTabHeight <= 600,
+      `Backdrop tab overflowed max 600px height: ${backdropTabHeight}`
+    );
+
+    const quickToggleInitial = await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `document.querySelector('[data-testid="canvas-quick-toggle"]')?.textContent || null`
+        ),
+      5000,
+      100,
+      "on-page quick toggle button"
+    );
+    assert.equal(quickToggleInitial, "Canvas On");
+
+    // Click on-page Quick Toggle pill directly to pause Canvas Mode without opening popup
+    await cdp.evalInSession(
+      chatSession,
+      `document.querySelector('[data-testid="canvas-quick-toggle"]').click()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `!document.getElementById("canvas-for-chatgpt-backdrop") && document.querySelector('[data-testid="canvas-quick-toggle"]')?.textContent === "Canvas Off"`
+        ),
+      5000,
+      100,
+      "on-page quick toggle OFF"
+    );
+
+    // Trigger Alt+Shift+C keyboard shortcut on page to restore Canvas Mode cleanly
+    await cdp.evalInSession(
+      chatSession,
+      `window.dispatchEvent(new KeyboardEvent("keydown", { key: "C", code: "KeyC", altKey: true, shiftKey: true, bubbles: true, cancelable: true }))`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `Boolean(document.getElementById("canvas-for-chatgpt-backdrop")) && document.querySelector('[data-testid="canvas-quick-toggle"]')?.textContent === "Canvas On"`
+        ),
+      5000,
+      100,
+      "Alt+Shift+C keyboard shortcut toggle ON"
+    );
+
+    // Verify Quick Toggle visibility setting hides and restores the floating pill
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="quick-toggle-switch"]').click()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `!document.querySelector('[data-testid="canvas-quick-toggle"]')`
+        ),
+      5000,
+      100,
+      "hide on-page quick toggle setting"
+    );
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="quick-toggle-switch"]').click()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `Boolean(document.querySelector('[data-testid="canvas-quick-toggle"]'))`
+        ),
+      5000,
+      100,
+      "restore on-page quick toggle setting"
+    );
+
+    // Switch to Filters & Style tab
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="tab-style"]').click()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          popupSession,
+          `Boolean(document.querySelector('[data-testid="slider-brightness"]'))`
+        ),
+      4000,
+      100,
+      "Filters & Style tab open"
+    );
+    const styleTabHeight = await cdp.evalInSession(
+      popupSession,
+      `document.querySelector(".popup-shell").getBoundingClientRect().height`
+    );
+    assert.ok(
+      styleTabHeight <= 600,
+      `Filters & Style tab overflowed max 600px height: ${styleTabHeight}`
+    );
+
+    // Test Wallpaper Filters (Brightness, Contrast, Saturation, Grayscale) + Reset Filters
+    await cdp.evalInSession(
+      popupSession,
+      `(() => {
+        function setSlider(testId, val) {
+          const el = document.querySelector('[data-testid="' + testId + '"]');
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+          setter.call(el, String(val));
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        setSlider("slider-brightness", 135);
+        setSlider("slider-contrast", 120);
+        setSlider("slider-saturation", 150);
+        setSlider("slider-grayscale", 40);
+      })()`
+    );
+    const filteredMediaState = await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `(() => {
+            const f = document.getElementById("canvas-for-chatgpt-media")?.style.filter || "";
+            return f.includes("grayscale(40%)") && f.includes("brightness(135%)") ? f : null;
+          })()`
+        ),
+      5000,
+      100,
+      "wallpaper filter composition"
+    );
+    assert.equal(
+      filteredMediaState,
+      "blur(18px) brightness(135%) contrast(120%) saturate(150%) grayscale(40%)"
+    );
+
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="filters-reset"]').click()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `document.getElementById("canvas-for-chatgpt-media")?.style.filter === "blur(18px)"`
+        ),
+      5000,
+      100,
+      "reset wallpaper filters"
+    );
 
     // Test Sidebar Style: Clean (0%), Frosted restore, and custom frosting slider (80% -> back to 45%)
     await cdp.evalInSession(
@@ -1254,6 +1438,205 @@ async function runTests() {
       6000,
       100,
       "re-upload custom font for SPA & recovery checks"
+    );
+
+    // Switch to Themes tab and verify Theme Profiles (Save current full look -> Starter Themes -> Re-apply custom -> Delete)
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="tab-themes"]').click()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          popupSession,
+          `Boolean(document.querySelector('[data-testid="profile-starter-neon-glass"]'))`
+        ),
+      4000,
+      100,
+      "Themes tab open"
+    );
+    const themesTabHeight = await cdp.evalInSession(
+      popupSession,
+      `document.querySelector(".popup-shell").getBoundingClientRect().height`
+    );
+    assert.ok(
+      themesTabHeight <= 600,
+      `Themes tab overflowed max 600px height: ${themesTabHeight}`
+    );
+
+    // Save current full combination (Aurora GIF + 45% frosting + mint text + ChatFont.ttf)
+    await cdp.evalInSession(
+      popupSession,
+      `(() => {
+        const input = document.querySelector('[data-testid="profile-name-input"]');
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        setter.call(input, "My Coding Dark");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        document.querySelector('[data-testid="profile-save-btn"]').click();
+      })()`
+    );
+    const savedProfileReady = await waitFor(
+      async () =>
+        cdp.evalInSession(
+          popupSession,
+          `(() => {
+            const row = document.querySelector('[data-testid="saved-profile-0"]');
+            if (!row || !row.classList.contains("selected")) return null;
+            return row.textContent;
+          })()`
+        ),
+      4000,
+      100,
+      "saved custom theme profile"
+    );
+    assert.ok(savedProfileReady.includes("My Coding Dark"));
+
+    // Apply bundled Starter Theme: Neon Glass
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="profile-starter-neon-glass"]').click()`
+    );
+    const neonGlassApplied = await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `(() => {
+            const media = document.getElementById("canvas-for-chatgpt-media");
+            if (!media) return null;
+            const filter = media.style.filter || "";
+            if (!filter.includes("saturate(145%)") || media.style.opacity !== "0.85") return null;
+            return {
+              opacity: media.style.opacity,
+              filter,
+              textColor: document.documentElement.style.getPropertyValue("--canvas-text-color"),
+              hasFontClass: document.documentElement.classList.contains("canvas-for-chatgpt-custom-font")
+            };
+          })()`
+        ),
+      5000,
+      100,
+      "starter Neon Glass profile"
+    );
+    assert.equal(neonGlassApplied.opacity, "0.85");
+    assert.equal(
+      neonGlassApplied.filter,
+      "blur(4px) brightness(108%) contrast(118%) saturate(145%)"
+    );
+    assert.equal(neonGlassApplied.textColor, "#7ee8c9");
+    assert.equal(neonGlassApplied.hasFontClass, false);
+
+    // Apply bundled Starter Theme: Aurora Mono (Clean 0% sidebar + 65% grayscale + Sky Mist text)
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="profile-starter-aurora-mono"]').click()`
+    );
+    const auroraMonoApplied = await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `(() => {
+            const media = document.getElementById("canvas-for-chatgpt-media");
+            const sidebar = document.getElementById("stage-slideover-sidebar");
+            if (!media || !sidebar) return null;
+            const filter = media.style.filter || "";
+            const sidebarBg = getComputedStyle(sidebar).backgroundColor;
+            if (!filter.includes("grayscale(65%)") || sidebarBg !== "rgba(0, 0, 0, 0)") return null;
+            return {
+              filter,
+              sidebarBg,
+              textColor: document.documentElement.style.getPropertyValue("--canvas-text-color")
+            };
+          })()`
+        ),
+      5000,
+      100,
+      "starter Aurora Mono profile"
+    );
+    assert.equal(auroraMonoApplied.textColor, "#93c5fd");
+    assert.equal(auroraMonoApplied.sidebarBg, "rgba(0, 0, 0, 0)");
+
+    // Re-apply saved "My Coding Dark" custom profile and verify full look (45% frosting, mint text, uploaded custom font) restores
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="saved-profile-apply-0"]').click()`
+    );
+    const customProfileRestored = await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `(() => {
+            const media = document.getElementById("canvas-for-chatgpt-media");
+            const sidebar = document.getElementById("stage-slideover-sidebar");
+            if (!media || !sidebar) return null;
+            if (!document.documentElement.classList.contains("canvas-for-chatgpt-custom-font")) return null;
+            if (getComputedStyle(sidebar).backgroundColor !== "rgba(24, 24, 28, 0.29)") return null;
+            return {
+              opacity: media.style.opacity,
+              filter: media.style.filter,
+              textColor: document.documentElement.style.getPropertyValue("--canvas-text-color")
+            };
+          })()`
+        ),
+      6000,
+      100,
+      "restore saved custom theme profile with font & frosting"
+    );
+    assert.equal(customProfileRestored.opacity, "0.42");
+    assert.equal(customProfileRestored.filter, "blur(18px)");
+    assert.equal(customProfileRestored.textColor, "#7ee8c9");
+
+    // Save & delete a temporary second custom profile
+    await cdp.evalInSession(
+      popupSession,
+      `(() => {
+        const input = document.querySelector('[data-testid="profile-name-input"]');
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        setter.call(input, "Disposable Look");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        document.querySelector('[data-testid="profile-save-btn"]').click();
+      })()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          popupSession,
+          `Boolean(document.querySelector('[data-testid="saved-profile-1"]'))`
+        ),
+      4000,
+      100,
+      "second custom profile created"
+    );
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="saved-profile-delete-0"]').click()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          popupSession,
+          `!document.querySelector('[data-testid="saved-profile-1"]')`
+        ),
+      4000,
+      100,
+      "delete custom profile"
+    );
+
+    // Switch back to Backdrop tab for URL / upload backdrop tests
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="tab-backdrop"]').click()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          popupSession,
+          `Boolean(document.querySelector('[data-testid="custom-url-input"]'))`
+        ),
+      4000,
+      100,
+      "return to Backdrop tab"
     );
 
     // Apply custom MP4 video URL

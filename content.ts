@@ -2,9 +2,11 @@ import type { PlasmoCSConfig } from "plasmo";
 
 import { dataUrlToUint8Array, getCanvasFontFamilyName } from "./lib/fonts";
 import { isVideoUrl } from "./lib/media";
+import { buildBackdropFilterCss } from "./lib/profiles";
 import {
   DEFAULT_CONFIG,
   loadConfig,
+  mergeConfigPartial,
   updateConfigPartial,
   watchConfig
 } from "./lib/storage";
@@ -17,12 +19,14 @@ import {
   COMPOSER_WRAPPER_ATTR,
   GRADIENT_ELEMENT_ID,
   MEDIA_ELEMENT_ID,
+  QUICK_TOGGLE_ELEMENT_ID,
   ROOT_CUSTOM_FONT_CLASS,
   ROOT_CUSTOM_TEXT_CLASS,
   ROOT_DARK_CLASS,
   ROOT_ENABLED_CLASS,
   ROOT_LIGHT_CLASS,
   STYLE_ELEMENT_ID,
+  TOAST_ELEMENT_ID,
   buildContentCss
 } from "./lib/styles";
 import type { CanvasConfig, RuntimeMessage } from "./lib/types";
@@ -33,6 +37,7 @@ export const config: PlasmoCSConfig = {
 };
 
 const HOOKED_FLAG = "__canvasForChatGptHistoryHooked";
+const KEYBIND_HOOKED_FLAG = "__canvasForChatGptKeybindHooked";
 
 const COMPOSER_UNBOUND_SELECTOR =
   `textarea:not([${COMPOSER_BOUND_ATTR}]), #prompt-textarea:not([${COMPOSER_BOUND_ATTR}]), [contenteditable="true"]:not([${COMPOSER_BOUND_ATTR}])`;
@@ -41,7 +46,7 @@ const COMPOSER_SKIP_SELECTOR =
 const COMPOSER_STOP_SELECTOR =
   "main, [role='main'], [data-testid='ds-document-layout'], [data-app-shell], nav, aside, article, [data-testid^='conversation-turn'], [data-message-author-role], [role='dialog'], [role='menu'], [role='alertdialog'], [role='popover'], [role='tooltip']";
 const STREAMING_IGNORE_SELECTOR =
-  `#${BACKDROP_ELEMENT_ID}, [data-message-author-role], article, [data-testid^="conversation-turn"], .markdown, pre, code, [${COMPOSER_BOUND_ATTR}="true"]`;
+  `#${BACKDROP_ELEMENT_ID}, #${QUICK_TOGGLE_ELEMENT_ID}, #${TOAST_ELEMENT_ID}, [data-message-author-role], article, [data-testid^="conversation-turn"], .markdown, pre, code, [${COMPOSER_BOUND_ATTR}="true"]`;
 
 const SIDEBAR_ROOT_SELECTOR =
   "#stage-slideover-sidebar, [data-testid='sidebar'], [data-testid='stage-sidebar'], nav[aria-label='Chat history']";
@@ -49,7 +54,8 @@ const SIDEBAR_ROOT_SELECTOR =
 let currentConfig: CanvasConfig = {
   ...DEFAULT_CONFIG,
   savedFonts: [],
-  savedBackgrounds: []
+  savedBackgrounds: [],
+  savedProfiles: []
 };
 
 let lastKnownHref = typeof location !== "undefined" ? location.href : "";
@@ -61,7 +67,11 @@ let styleEl: HTMLStyleElement | null = null;
 let backdropEl: HTMLDivElement | null = null;
 let mediaEl: HTMLImageElement | HTMLVideoElement | null = null;
 let gradientEl: HTMLDivElement | null = null;
+let quickToggleEl: HTMLButtonElement | null = null;
+let toastEl: HTMLDivElement | null = null;
+let toastHideTimer: number | undefined;
 let lastVisualSignature = "";
+let lastQuickToggleSignature = "";
 
 const loadedFontFaces = new Map<string, FontFace>();
 let activeFontToken = 0;
@@ -516,7 +526,7 @@ function applyVisualsToBackdrop(
   theme: "dark" | "light"
 ): void {
   const wantVideo = isVideoUrl(visuals.backgroundImageUrl);
-  const signature = `${wantVideo ? "v" : "i"}|${visuals.backgroundImageUrl}|${visuals.mainImageOpacity}|${visuals.blurAmount}|${visuals.gradientOpacity}|${visuals.sidebarFrosting}|${visuals.textColor}|${visuals.activeFontId}|${theme}`;
+  const signature = `${wantVideo ? "v" : "i"}|${visuals.backgroundImageUrl}|${visuals.mainImageOpacity}|${visuals.blurAmount}|${visuals.brightness}|${visuals.contrast}|${visuals.saturation}|${visuals.grayscale}|${visuals.gradientOpacity}|${visuals.sidebarFrosting}|${visuals.textColor}|${visuals.activeFontId}|${theme}`;
 
   if (
     signature === lastVisualSignature &&
@@ -582,8 +592,7 @@ function applyVisualsToBackdrop(
     mediaEl.style.opacity = opacityStr;
   }
 
-  const filterStr =
-    visuals.blurAmount > 0 ? `blur(${visuals.blurAmount}px)` : "none";
+  const filterStr = buildBackdropFilterCss(visuals);
   if (mediaEl.style.filter !== filterStr) {
     mediaEl.style.filter = filterStr;
   }
@@ -611,12 +620,202 @@ function applyVisualsToBackdrop(
   lastVisualSignature = signature;
 }
 
+function showToggleToast(enabled: boolean): void {
+  const host = document.body || document.documentElement;
+  if (!host) return;
+
+  if (!toastEl || !toastEl.isConnected) {
+    const existing = document.getElementById(TOAST_ELEMENT_ID);
+    if (existing instanceof HTMLDivElement) {
+      toastEl = existing;
+    } else {
+      existing?.remove();
+      toastEl = document.createElement("div");
+      toastEl.id = TOAST_ELEMENT_ID;
+      toastEl.setAttribute("role", "status");
+      toastEl.setAttribute("aria-live", "polite");
+      toastEl.setAttribute("data-testid", "canvas-toggle-toast");
+    }
+  }
+
+  Object.assign(toastEl.style, {
+    position: "fixed",
+    right: "16px",
+    bottom: currentConfig.showQuickToggle ? "52px" : "16px",
+    zIndex: "2147483001",
+    padding: "6px 11px",
+    borderRadius: "999px",
+    fontFamily:
+      '-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif',
+    fontSize: "11px",
+    fontWeight: "600",
+    letterSpacing: "0.01em",
+    color: enabled ? "#d1fae5" : "#e5e7eb",
+    backgroundColor: "rgba(17, 19, 24, 0.88)",
+    border: enabled
+      ? "1px solid rgba(16, 163, 127, 0.55)"
+      : "1px solid rgba(255, 255, 255, 0.16)",
+    boxShadow: "0 8px 24px rgba(0, 0, 0, 0.35)",
+    backdropFilter: "blur(12px)",
+    webkitBackdropFilter: "blur(12px)",
+    pointerEvents: "none",
+    userSelect: "none"
+  });
+
+  toastEl.textContent = enabled
+    ? "Canvas On • Alt+Shift+C"
+    : "Canvas Off • Alt+Shift+C";
+
+  if (toastEl.parentElement !== host) {
+    host.appendChild(toastEl);
+  }
+
+  if (toastHideTimer !== undefined) {
+    window.clearTimeout(toastHideTimer);
+  }
+  toastHideTimer = window.setTimeout(() => {
+    toastHideTimer = undefined;
+    toastEl?.remove();
+    toastEl = null;
+  }, 1500);
+}
+
+function toggleEnabledFromPage(showFeedback = true): void {
+  const nextEnabled = !currentConfig.enabled;
+  currentConfig = mergeConfigPartial(currentConfig, { enabled: nextEnabled });
+  reconcileDom();
+  if (showFeedback) {
+    showToggleToast(nextEnabled);
+  }
+  void updateConfigPartial({ enabled: nextEnabled }).then((saved) => {
+    currentConfig = saved;
+    reconcileDom();
+  });
+}
+
+function removeQuickToggle(): void {
+  (quickToggleEl ?? document.getElementById(QUICK_TOGGLE_ELEMENT_ID))?.remove();
+  quickToggleEl = null;
+  lastQuickToggleSignature = "";
+}
+
+function syncQuickToggle(theme: "dark" | "light"): void {
+  if (!currentConfig.showQuickToggle) {
+    removeQuickToggle();
+    return;
+  }
+
+  const host = document.body || document.documentElement;
+  if (!host) return;
+
+  const signature = `${currentConfig.enabled ? "1" : "0"}|${theme}`;
+  if (
+    signature === lastQuickToggleSignature &&
+    quickToggleEl?.isConnected &&
+    quickToggleEl.parentElement === host
+  ) {
+    return;
+  }
+
+  if (!quickToggleEl) {
+    const existing = document.getElementById(QUICK_TOGGLE_ELEMENT_ID);
+    if (existing instanceof HTMLButtonElement) {
+      quickToggleEl = existing;
+    } else {
+      existing?.remove();
+      const btn = document.createElement("button");
+      btn.id = QUICK_TOGGLE_ELEMENT_ID;
+      btn.type = "button";
+      btn.setAttribute("data-testid", "canvas-quick-toggle");
+      btn.title = "Toggle Canvas for ChatGPT (Alt+Shift+C)";
+      btn.addEventListener("mouseenter", () => {
+        btn.style.opacity = "1";
+      });
+      btn.addEventListener("mouseleave", () => {
+        btn.style.opacity = "0.8";
+      });
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleEnabledFromPage(true);
+      });
+      quickToggleEl = btn;
+    }
+  }
+
+  const isEnabled = currentConfig.enabled;
+  quickToggleEl.setAttribute("aria-pressed", String(isEnabled));
+  quickToggleEl.setAttribute(
+    "aria-label",
+    isEnabled
+      ? "Disable Canvas for ChatGPT (Alt+Shift+C)"
+      : "Enable Canvas for ChatGPT (Alt+Shift+C)"
+  );
+
+  Object.assign(quickToggleEl.style, {
+    position: "fixed",
+    right: "16px",
+    bottom: "16px",
+    zIndex: "2147483000",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    height: "28px",
+    padding: "0 10px",
+    borderRadius: "999px",
+    border: isEnabled
+      ? "1px solid rgba(16, 163, 127, 0.55)"
+      : theme === "light"
+        ? "1px solid rgba(15, 23, 42, 0.16)"
+        : "1px solid rgba(255, 255, 255, 0.16)",
+    backgroundColor:
+      theme === "light"
+        ? "rgba(255, 255, 255, 0.84)"
+        : "rgba(18, 20, 26, 0.82)",
+    color: theme === "light" ? "#111827" : "#f3f5f8",
+    fontFamily:
+      '-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif',
+    fontSize: "11px",
+    fontWeight: "600",
+    lineHeight: "1",
+    boxShadow: "0 6px 18px rgba(0, 0, 0, 0.25)",
+    backdropFilter: "blur(12px)",
+    webkitBackdropFilter: "blur(12px)",
+    cursor: "pointer",
+    opacity: "0.8",
+    transition: "opacity 140ms ease, border-color 140ms ease",
+    userSelect: "none"
+  });
+
+  quickToggleEl.textContent = "";
+  const dot = document.createElement("span");
+  Object.assign(dot.style, {
+    width: "7px",
+    height: "7px",
+    borderRadius: "50%",
+    backgroundColor: isEnabled ? "#10a37f" : "#9aa3b4",
+    boxShadow: isEnabled ? "0 0 8px rgba(16, 163, 127, 0.7)" : "none",
+    flexShrink: "0"
+  });
+  const label = document.createElement("span");
+  label.textContent = isEnabled ? "Canvas On" : "Canvas Off";
+  quickToggleEl.appendChild(dot);
+  quickToggleEl.appendChild(label);
+
+  if (quickToggleEl.parentElement !== host) {
+    host.appendChild(quickToggleEl);
+  }
+
+  lastQuickToggleSignature = signature;
+}
+
 function reconcileDom(): void {
   if (isReconciling) return;
   isReconciling = true;
 
   try {
     lastKnownHref = location.href;
+    const theme = detectTheme();
 
     if (!currentConfig.enabled) {
       removeRootClasses();
@@ -630,10 +829,9 @@ function reconcileDom(): void {
       mediaEl = null;
       gradientEl = null;
       lastVisualSignature = "";
+      syncQuickToggle(theme);
       return;
     }
-
-    const theme = detectTheme();
 
     ensureStyleElement();
     ensureRootClasses(theme);
@@ -647,6 +845,7 @@ function reconcileDom(): void {
 
     syncLayoutAncestors();
     tagNewComposers();
+    syncQuickToggle(theme);
   } finally {
     isReconciling = false;
   }
@@ -656,12 +855,18 @@ function scheduleStructuralSync(): void {
   if (structuralSyncTimer !== undefined) return;
   structuralSyncTimer = window.setTimeout(() => {
     structuralSyncTimer = undefined;
-    if (!currentConfig.enabled) return;
+    if (!currentConfig.enabled) {
+      if (currentConfig.showQuickToggle && !quickToggleEl?.isConnected) {
+        syncQuickToggle(detectTheme());
+      }
+      return;
+    }
     if (
       !backdropEl?.isConnected ||
       !mediaEl?.isConnected ||
       !gradientEl?.isConnected ||
       !styleEl?.isConnected ||
+      (currentConfig.showQuickToggle && !quickToggleEl?.isConnected) ||
       !document.documentElement.classList.contains(ROOT_ENABLED_CLASS) ||
       Boolean(currentConfig.textColor) !==
         document.documentElement.classList.contains(ROOT_CUSTOM_TEXT_CLASS) ||
@@ -782,13 +987,19 @@ function installObservers(): void {
       return;
     }
 
-    if (!currentConfig.enabled) return;
+    if (!currentConfig.enabled) {
+      if (currentConfig.showQuickToggle && !quickToggleEl?.isConnected) {
+        syncQuickToggle(detectTheme());
+      }
+      return;
+    }
 
     if (
       !backdropEl?.isConnected ||
       !mediaEl?.isConnected ||
       !gradientEl?.isConnected ||
       !styleEl?.isConnected ||
+      (currentConfig.showQuickToggle && !quickToggleEl?.isConnected) ||
       !root.classList.contains(ROOT_ENABLED_CLASS) ||
       Boolean(currentConfig.textColor) !==
         root.classList.contains(ROOT_CUSTOM_TEXT_CLASS) ||
@@ -818,7 +1029,9 @@ function installObservers(): void {
         if (
           added instanceof Element &&
           added.id !== BACKDROP_ELEMENT_ID &&
-          added.id !== STYLE_ELEMENT_ID
+          added.id !== STYLE_ELEMENT_ID &&
+          added.id !== QUICK_TOGGLE_ELEMENT_ID &&
+          added.id !== TOAST_ELEMENT_ID
         ) {
           needsSync = true;
           break;
@@ -838,10 +1051,77 @@ function installObservers(): void {
   });
 }
 
+function installKeyboardShortcut(): void {
+  const win = window as unknown as Record<string, unknown>;
+  if (win[KEYBIND_HOOKED_FLAG]) return;
+  win[KEYBIND_HOOKED_FLAG] = true;
+
+  window.addEventListener(
+    "keydown",
+    (e: KeyboardEvent) => {
+      if (
+        e.repeat ||
+        e.isComposing ||
+        !e.altKey ||
+        !e.shiftKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.code !== "KeyC"
+      ) {
+        return;
+      }
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (chrome.runtime?.sendMessage) {
+        try {
+          chrome.runtime.sendMessage(
+            { type: "TOGGLE_CANVAS_SHORTCUT" } satisfies RuntimeMessage,
+            (
+              response: { ok?: boolean; enabled?: boolean } | undefined
+            ) => {
+              if (
+                chrome.runtime?.lastError ||
+                !response?.ok ||
+                typeof response.enabled !== "boolean"
+              ) {
+                toggleEnabledFromPage(true);
+                return;
+              }
+              currentConfig = mergeConfigPartial(currentConfig, {
+                enabled: response.enabled
+              });
+              reconcileDom();
+              showToggleToast(response.enabled);
+            }
+          );
+          return;
+        } catch {
+          // Fall through to local page toggle
+        }
+      }
+
+      toggleEnabledFromPage(true);
+    },
+    { capture: true }
+  );
+}
+
 function installMessageListener(): void {
   globalThis.chrome?.runtime?.onMessage?.addListener(
     (message: RuntimeMessage, _sender, sendResponse) => {
       if (!message || typeof message.type !== "string") {
+        return false;
+      }
+
+      if (message.type === "CANVAS_TOGGLE_FEEDBACK") {
+        void loadConfig().then((cfg) => {
+          currentConfig = cfg;
+          reconcileDom();
+          showToggleToast(cfg.enabled);
+        });
+        sendResponse({ ok: true });
         return false;
       }
 
@@ -891,6 +1171,7 @@ function installMessageListener(): void {
 async function bootstrap(): Promise<void> {
   installNavigationHooks();
   installMessageListener();
+  installKeyboardShortcut();
 
   currentConfig = await loadConfig();
   reconcileDom();
