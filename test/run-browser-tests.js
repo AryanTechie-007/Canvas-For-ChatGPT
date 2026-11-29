@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * End-to-end Chromium Manifest V3, CDP & zero-lag streaming verification suite
- * for Canvas for ChatGPT v3.3.
+ * for Canvas for ChatGPT v4.0.
  */
 
 const assert = require("node:assert/strict");
@@ -263,7 +263,7 @@ function verifyManifestV3Build() {
   assert.equal(manifest.manifest_version, 3, "manifest_version must be 3");
   assert.equal(manifest.name, "Canvas for ChatGPT");
   assert.equal(manifest.version, pkg.version);
-  assert.equal(manifest.version_name, "v3.4");
+  assert.equal(manifest.version_name, "v4.0");
   assert.equal(
     manifest.browser_specific_settings,
     undefined,
@@ -828,6 +828,148 @@ async function runTests() {
       "restore 45% sidebar frosting"
     );
 
+    // Test Custom Page Text Color (Default -> Preset Swatch -> Color Picker -> Hex Input -> Reset -> Persist)
+    const defaultTextState = await cdp.evalInSession(
+      chatSession,
+      `(() => ({
+        hasCustomTextClass: document.documentElement.classList.contains("canvas-for-chatgpt-custom-text"),
+        cssVar: document.documentElement.style.getPropertyValue("--canvas-text-color"),
+        assistantColor: getComputedStyle(document.querySelector('[data-message-author-role="assistant"] .markdown p')).color
+      }))()`
+    );
+    assert.equal(defaultTextState.hasCustomTextClass, false);
+    assert.equal(defaultTextState.cssVar, "");
+    assert.equal(defaultTextState.assistantColor, "rgb(236, 236, 236)");
+
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="text-color-swatch-mint"]').click()`
+    );
+    const mintTextState = await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `(() => {
+            if (!document.documentElement.classList.contains("canvas-for-chatgpt-custom-text")) return null;
+            const md = document.querySelector('[data-message-author-role="assistant"] .markdown');
+            let pre = md.querySelector("pre.test-code-block");
+            if (!pre) {
+              pre = document.createElement("pre");
+              pre.className = "test-code-block";
+              pre.style.color = "rgb(167, 243, 208)";
+              pre.innerHTML = "<code>const x = 1;</code>";
+              md.appendChild(pre);
+            }
+            const assistantColor = getComputedStyle(md.querySelector("p")).color;
+            if (assistantColor !== "rgb(126, 232, 201)") return null;
+            const res = {
+              cssVar: document.documentElement.style.getPropertyValue("--canvas-text-color"),
+              userColor: getComputedStyle(document.querySelector('[data-message-author-role="user"] div')).color,
+              assistantColor,
+              headerColor: getComputedStyle(document.querySelector('header[data-testid="page-header"]')).color,
+              sidebarLinkColor: getComputedStyle(document.querySelector('nav[aria-label="Chat history"] a')).color,
+              dialogColor: getComputedStyle(document.querySelector('[role="dialog"]')).color,
+              composerColor: getComputedStyle(document.getElementById("prompt-textarea")).color,
+              preColor: getComputedStyle(pre.querySelector("code")).color
+            };
+            pre.remove();
+            return res;
+          })()`
+        ),
+      6000,
+      100,
+      "mint preset text color"
+    );
+    assert.equal(mintTextState.cssVar, "#7ee8c9");
+    assert.equal(mintTextState.userColor, "rgb(126, 232, 201)");
+    assert.equal(mintTextState.assistantColor, "rgb(126, 232, 201)");
+    assert.equal(mintTextState.headerColor, "rgb(126, 232, 201)");
+    assert.equal(mintTextState.sidebarLinkColor, "rgb(126, 232, 201)");
+    assert.equal(mintTextState.dialogColor, "rgb(236, 236, 236)");
+    assert.equal(mintTextState.composerColor, "rgb(236, 236, 236)");
+    assert.equal(mintTextState.preColor, "rgb(167, 243, 208)");
+
+    await cdp.evalInSession(
+      popupSession,
+      `(() => {
+        const picker = document.querySelector('[data-testid="text-color-picker"]');
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        setter.call(picker, "#fcd34d");
+        picker.dispatchEvent(new Event("input", { bubbles: true }));
+        picker.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `getComputedStyle(document.querySelector('[data-message-author-role="assistant"] .markdown p')).color === "rgb(252, 211, 77)"`
+        ),
+      6000,
+      100,
+      "color picker text color update"
+    );
+
+    await cdp.evalInSession(
+      popupSession,
+      `(() => {
+        const hex = document.querySelector('[data-testid="text-color-hex"]');
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        setter.call(hex, "#93c5fd");
+        hex.dispatchEvent(new Event("input", { bubbles: true }));
+        hex.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `getComputedStyle(document.querySelector('[data-message-author-role="assistant"] .markdown p')).color === "rgb(147, 197, 253)"`
+        ),
+      6000,
+      100,
+      "hex input live 6-digit text color update"
+    );
+
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="text-color-default"]').click()`
+    );
+    const resetTextState = await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `(() => {
+            if (document.documentElement.classList.contains("canvas-for-chatgpt-custom-text")) return null;
+            return {
+              cssVar: document.documentElement.style.getPropertyValue("--canvas-text-color"),
+              assistantColor: getComputedStyle(document.querySelector('[data-message-author-role="assistant"] .markdown p')).color
+            };
+          })()`
+        ),
+      6000,
+      100,
+      "reset text color to Default"
+    );
+    assert.equal(resetTextState.cssVar, "");
+    assert.equal(resetTextState.assistantColor, "rgb(236, 236, 236)");
+
+    // Re-apply Mint text color so SPA navigation, DOM recovery, and teardown tests verify it end-to-end
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="text-color-swatch-mint"]').click()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `document.documentElement.classList.contains("canvas-for-chatgpt-custom-text")`
+        ),
+      6000,
+      100,
+      "re-apply mint text color"
+    );
+
     // Apply custom MP4 video URL
     await cdp.evalInSession(
       popupSession,
@@ -1242,7 +1384,7 @@ async function runTests() {
       `(() => {
         document.getElementById("canvas-for-chatgpt-backdrop")?.remove();
         document.getElementById("canvas-for-chatgpt-styles")?.remove();
-        document.documentElement.classList.remove("canvas-for-chatgpt-enabled");
+        document.documentElement.classList.remove("canvas-for-chatgpt-enabled", "canvas-for-chatgpt-custom-text");
       })()`
     );
 
@@ -1254,7 +1396,8 @@ async function runTests() {
             document.getElementById("canvas-for-chatgpt-backdrop") &&
             document.getElementById("canvas-for-chatgpt-media") &&
             document.getElementById("canvas-for-chatgpt-styles") &&
-            document.documentElement.classList.contains("canvas-for-chatgpt-enabled")
+            document.documentElement.classList.contains("canvas-for-chatgpt-enabled") &&
+            document.documentElement.classList.contains("canvas-for-chatgpt-custom-text")
           )`
         ),
       5000,
@@ -1276,6 +1419,8 @@ async function runTests() {
             !document.getElementById("canvas-for-chatgpt-backdrop") &&
             !document.getElementById("canvas-for-chatgpt-styles") &&
             !document.documentElement.classList.contains("canvas-for-chatgpt-enabled") &&
+            !document.documentElement.classList.contains("canvas-for-chatgpt-custom-text") &&
+            !document.documentElement.style.getPropertyValue("--canvas-text-color") &&
             document.querySelectorAll("[data-canvas-chatgpt-composer], [data-canvas-chatgpt-composer-wrapper], [data-canvas-chatgpt-ancestor]").length === 0
           )`
         ),

@@ -16,6 +16,7 @@ import {
   updateConfigPartial,
   watchConfig
 } from "./lib/storage";
+import { TEXT_COLOR_PRESETS, normalizeHexColor } from "./lib/styles";
 import type { CanvasConfig, GetConfigResponse } from "./lib/types";
 
 function sendTabMessage<T>(
@@ -105,6 +106,7 @@ function MediaPreview({
 export default function IndexPopup() {
   const [cfg, setCfg] = useState<CanvasConfig>(DEFAULT_CONFIG);
   const [customUrl, setCustomUrl] = useState("");
+  const [hexDraft, setHexDraft] = useState(DEFAULT_CONFIG.textColor);
   const [statusMsg, setStatusMsg] = useState<{
     text: string;
     isError?: boolean;
@@ -165,6 +167,10 @@ export default function IndexPopup() {
       unwatch();
     };
   }, []);
+
+  useEffect(() => {
+    setHexDraft(cfg.textColor);
+  }, [cfg.textColor]);
 
   if (cfg.sidebarFrosting > 0) {
     lastFrostingRef.current = cfg.sidebarFrosting;
@@ -294,6 +300,48 @@ export default function IndexPopup() {
     );
     commitPartial({ savedBackgrounds: nextSaved });
     setStatusMsg({ text: "Removed from saved backgrounds." });
+  }
+
+  function handleSelectTextColor(nextColor: string) {
+    const normalized = normalizeHexColor(nextColor);
+    setHexDraft(normalized);
+    setStatusMsg((prev) => (prev?.isError ? null : prev));
+    commitPartial({ textColor: normalized });
+  }
+
+  function handleHexInputChange(raw: string) {
+    setHexDraft(raw);
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setStatusMsg((prev) => (prev?.isError ? null : prev));
+      commitPartial({ textColor: "" });
+      return;
+    }
+    if (/^#?[0-9a-fA-F]{6}$/.test(trimmed)) {
+      const normalized = normalizeHexColor(trimmed);
+      if (normalized) {
+        setStatusMsg((prev) => (prev?.isError ? null : prev));
+        commitPartial({ textColor: normalized });
+      }
+    }
+  }
+
+  function commitHexDraft() {
+    const trimmed = hexDraft.trim();
+    if (!trimmed) {
+      handleSelectTextColor("");
+      return;
+    }
+    const normalized = normalizeHexColor(trimmed);
+    if (normalized) {
+      handleSelectTextColor(normalized);
+      return;
+    }
+    setHexDraft(cfgRef.current.textColor);
+    setStatusMsg({
+      text: "Enter a valid hex color like #ffffff or #7ee8c9.",
+      isError: true
+    });
   }
 
   function handleOpenOptions() {
@@ -582,6 +630,79 @@ export default function IndexPopup() {
               }
             />
           </label>
+        </div>
+
+        <div className="text-color-control-group">
+          <div className="slider-meta">
+            <span>Text Color</span>
+            <div className="text-color-meta-actions">
+              <span className="slider-value" data-testid="text-color-value">
+                {cfg.textColor ? cfg.textColor.toUpperCase() : "Auto"}
+              </span>
+              <button
+                type="button"
+                data-testid="text-color-default"
+                className={`sidebar-mode-btn ${!cfg.textColor ? "active" : ""}`}
+                onClick={() => handleSelectTextColor("")}>
+                Default
+              </button>
+            </div>
+          </div>
+
+          <div className="text-color-controls-row">
+            <label
+              className="color-picker-wrap"
+              title="Pick custom page text color">
+              <input
+                type="color"
+                className="color-picker-input"
+                data-testid="text-color-picker"
+                aria-label="Custom page text color picker"
+                value={cfg.textColor || "#ececec"}
+                onChange={(e) => handleSelectTextColor(e.target.value)}
+              />
+            </label>
+
+            <input
+              type="text"
+              className="hex-color-input"
+              data-testid="text-color-hex"
+              aria-label="Custom text color hex code"
+              placeholder="#ececec"
+              maxLength={7}
+              value={hexDraft}
+              onChange={(e) => handleHexInputChange(e.target.value)}
+              onBlur={commitHexDraft}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  commitHexDraft();
+                }
+              }}
+            />
+
+            <div
+              className="color-swatch-row"
+              role="group"
+              aria-label="Quick text color presets">
+              {TEXT_COLOR_PRESETS.map((preset) => {
+                const isSelected = cfg.textColor === preset.hex;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-testid={`text-color-swatch-${preset.id}`}
+                    className={`color-swatch-btn ${isSelected ? "selected" : ""}`}
+                    style={{ backgroundColor: preset.hex }}
+                    title={`${preset.label} (${preset.hex})`}
+                    aria-label={`${preset.label} (${preset.hex})`}
+                    aria-pressed={isSelected}
+                    onClick={() => handleSelectTextColor(preset.hex)}
+                  />
+                );
+              })}
+            </div>
+          </div>
         </div>
       </section>
     </div>

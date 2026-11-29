@@ -1,6 +1,7 @@
 export const ROOT_ENABLED_CLASS = "canvas-for-chatgpt-enabled";
 export const ROOT_DARK_CLASS = "canvas-for-chatgpt-dark";
 export const ROOT_LIGHT_CLASS = "canvas-for-chatgpt-light";
+export const ROOT_CUSTOM_TEXT_CLASS = "canvas-for-chatgpt-custom-text";
 
 export const STYLE_ELEMENT_ID = "canvas-for-chatgpt-styles";
 export const BACKDROP_ELEMENT_ID = "canvas-for-chatgpt-backdrop";
@@ -12,6 +13,43 @@ export const COMPOSER_BOUND_ATTR = "data-canvas-chatgpt-composer-bound";
 export const COMPOSER_WRAPPER_ATTR = "data-canvas-chatgpt-composer-wrapper";
 export const COMPOSER_PSEUDO_ATTR = "data-canvas-chatgpt-composer-pseudo";
 export const ANCESTOR_ATTR = "data-canvas-chatgpt-ancestor";
+
+export interface TextColorPreset {
+  id: string;
+  label: string;
+  hex: string;
+}
+
+export const TEXT_COLOR_PRESETS: TextColorPreset[] = [
+  { id: "white", label: "Pure White", hex: "#ffffff" },
+  { id: "cream", label: "Warm Cream", hex: "#f5efe6" },
+  { id: "mint", label: "Mint Glow", hex: "#7ee8c9" },
+  { id: "sky", label: "Sky Mist", hex: "#93c5fd" },
+  { id: "amber", label: "Soft Amber", hex: "#fcd34d" },
+  { id: "charcoal", label: "Deep Ink", hex: "#111827" }
+];
+
+export function normalizeHexColor(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+
+  const withoutHash = trimmed.startsWith("#") ? trimmed.slice(1) : trimmed;
+  if (/^[0-9a-fA-F]{3}$/.test(withoutHash)) {
+    const expanded = withoutHash
+      .split("")
+      .map((ch) => ch + ch)
+      .join("")
+      .toLowerCase();
+    return `#${expanded}`;
+  }
+
+  if (/^[0-9a-fA-F]{6}$/.test(withoutHash)) {
+    return `#${withoutHash.toLowerCase()}`;
+  }
+
+  return "";
+}
 
 export function buildContentCss(): string {
   return `
@@ -325,6 +363,157 @@ html.${ROOT_ENABLED_CLASS} :where(
   [${COMPOSER_ATTR}="true"] [contenteditable="true"]
 ) {
   background-color: transparent !important;
+}
+
+/* Custom page text color (v4.0): O(1) CSS override while keeping composer, code blocks, and dialogs readable */
+html.${ROOT_ENABLED_CLASS}.${ROOT_CUSTOM_TEXT_CLASS} body {
+  color: var(--canvas-text-color) !important;
+}
+
+html.${ROOT_ENABLED_CLASS}.${ROOT_CUSTOM_TEXT_CLASS} :where(
+  main,
+  [role="main"],
+  header,
+  [data-testid="page-header"],
+  #stage-slideover-sidebar,
+  #stage-popover-sidebar,
+  [data-testid="sidebar"],
+  [data-testid="stage-sidebar"],
+  nav[aria-label="Chat history"]
+):not(
+  [role="dialog"]:not(#stage-popover-sidebar),
+  [role="dialog"]:not(#stage-popover-sidebar) *,
+  [role="alertdialog"],
+  [role="alertdialog"] *,
+  [role="menu"],
+  [role="menu"] *,
+  [role="listbox"],
+  [role="listbox"] *,
+  [role="tooltip"],
+  [role="tooltip"] *,
+  [data-radix-popper-content-wrapper],
+  [data-radix-popper-content-wrapper] *
+) {
+  color: var(--canvas-text-color) !important;
+}
+
+html.${ROOT_ENABLED_CLASS}.${ROOT_CUSTOM_TEXT_CLASS} :where(
+  #__next,
+  #root,
+  [data-testid="root"],
+  [data-testid="ds-document-layout"],
+  [data-app-shell],
+  #web-mobile-root,
+  main,
+  [role="main"],
+  header,
+  [data-testid="page-header"],
+  #stage-slideover-sidebar,
+  #stage-popover-sidebar,
+  [data-testid="sidebar"],
+  [data-testid="stage-sidebar"],
+  nav[aria-label="Chat history"]
+) :where(
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  li,
+  ol,
+  ul,
+  dt,
+  dd,
+  blockquote,
+  figcaption,
+  label,
+  span,
+  div,
+  a,
+  strong,
+  em,
+  b,
+  i,
+  small,
+  th,
+  td,
+  button,
+  time,
+  summary,
+  code,
+  article,
+  section
+):not(
+  #${BACKDROP_ELEMENT_ID},
+  pre,
+  pre *,
+  [data-composer-surface],
+  [data-composer-surface] *,
+  [id="composer-background"],
+  [id="composer-background"] *,
+  [${COMPOSER_ATTR}="true"],
+  [${COMPOSER_ATTR}="true"] *,
+  [role="dialog"]:not(#stage-popover-sidebar),
+  [role="dialog"]:not(#stage-popover-sidebar) *,
+  [role="alertdialog"],
+  [role="alertdialog"] *,
+  [role="menu"],
+  [role="menu"] *,
+  [role="listbox"],
+  [role="listbox"] *,
+  [role="tooltip"],
+  [role="tooltip"] *,
+  [data-radix-popper-content-wrapper],
+  [data-radix-popper-content-wrapper] *
+) {
+  color: var(--canvas-text-color) !important;
+}
+
+html.${ROOT_ENABLED_CLASS}.${ROOT_CUSTOM_TEXT_CLASS} :where(.markdown, .prose) {
+  --tw-prose-body: var(--canvas-text-color) !important;
+  --tw-prose-headings: var(--canvas-text-color) !important;
+  --tw-prose-lead: var(--canvas-text-color) !important;
+  --tw-prose-links: var(--canvas-text-color) !important;
+  --tw-prose-bold: var(--canvas-text-color) !important;
+  --tw-prose-counters: var(--canvas-text-color) !important;
+  --tw-prose-bullets: var(--canvas-text-color) !important;
+  --tw-prose-quotes: var(--canvas-text-color) !important;
+  --tw-prose-code: var(--canvas-text-color) !important;
+  --tw-prose-captions: var(--canvas-text-color) !important;
+  --tw-prose-th-borders: currentColor !important;
+}
+
+/* Zero-specificity break of inherited page text color on native preserved surfaces */
+:where(html.${ROOT_ENABLED_CLASS}.${ROOT_CUSTOM_TEXT_CLASS}.${ROOT_DARK_CLASS}) :where(
+  [role="dialog"]:not(#stage-popover-sidebar),
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [role="tooltip"],
+  [data-radix-popper-content-wrapper],
+  [data-composer-surface],
+  [id="composer-background"],
+  [${COMPOSER_ATTR}="true"],
+  pre
+) {
+  color: var(--text-primary, #ececec);
+}
+
+:where(html.${ROOT_ENABLED_CLASS}.${ROOT_CUSTOM_TEXT_CLASS}.${ROOT_LIGHT_CLASS}) :where(
+  [role="dialog"]:not(#stage-popover-sidebar),
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [role="tooltip"],
+  [data-radix-popper-content-wrapper],
+  [data-composer-surface],
+  [id="composer-background"],
+  [${COMPOSER_ATTR}="true"],
+  pre
+) {
+  color: var(--text-primary, #0d0d0d);
 }
 `.trim();
 }

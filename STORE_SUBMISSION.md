@@ -4,8 +4,8 @@ Use the packaged release archives in `build/` and the promotional assets in `ass
 
 ## Release Packages (`npm run package:all`)
 
-- **Chrome Web Store / Microsoft Edge Add-ons / Opera Add-ons**: `build/canvas-for-chatgpt-v3.4.zip` (`chrome-mv3`)
-- **Firefox Add-ons (AMO)**: `build/canvas-for-chatgpt-v3.4-firefox.zip` (`firefox-mv2`, includes `browser_specific_settings.gecko` with `data_collection_permissions: { required: ["none"] }`)
+- **Chrome Web Store / Microsoft Edge Add-ons / Opera Add-ons**: `build/canvas-for-chatgpt-v4.0.zip` (`chrome-mv3`)
+- **Firefox Add-ons (AMO)**: `build/canvas-for-chatgpt-v4.0-firefox.zip` (`firefox-mv2`, includes `browser_specific_settings.gecko` with `data_collection_permissions: { required: ["none"] }`)
 
 ## Store Assets (`assets/store/`)
 
@@ -40,6 +40,7 @@ Canvas for ChatGPT lets you personalize chatgpt.com and chat.openai.com with zer
 • Upload Local Media: Import images, animated GIFs, or looping MP4, WEBM, OGG, and MOV videos directly from your computer.
 • Custom Web URLs & Saved Library: Paste any direct image or video URL and manage your saved backdrops with one-click thumbnail previews.
 • Real-Time Visual Controls: Fine-tune Image Opacity (0%–100%), Image Blur (0px–100px), and readability Gradient Opacity (0%–100%).
+• Custom Page Text Color: Pick any hex color, use quick preset swatches, or reset to Default so text remains crisp over any wallpaper while keeping dialogs, code blocks, and the composer readable.
 • Clean vs. Frosted Sidebar: Choose a completely transparent Clean (0%) sidebar or dial in exact Sidebar Frosting (1%–100%) in real time.
 • Automatic Dark & Light Mode Harmony: Adapts seamlessly to ChatGPT's theme, keeps the prompt composer as a clean rounded pill, and preserves dialogs, popovers, and menus.
 
@@ -59,10 +60,10 @@ Canvas for ChatGPT lets you personalize chatgpt.com and chat.openai.com with zer
 ## Chrome Web Store Privacy Tab & Permission Justifications
 
 - **Single Purpose Description**:
-  `Customize the visual background, blur, opacity, gradient overlay, and sidebar frosting of ChatGPT (chatgpt.com and chat.openai.com).`
+  `Customize the visual background, blur, opacity, gradient overlay, sidebar frosting, and page text color of ChatGPT (chatgpt.com and chat.openai.com).`
 - **Data Usage Disclosures**: Select **"No, my extension does not collect or use user data"** (all 9 data types unchecked).
 - **Permission Justifications**:
-  - `storage`: `Stores the user's selected backdrop URL, saved backgrounds list, enabled toggle state, and visual slider settings (opacity, blur, gradient, sidebar frosting) locally in chrome.storage.local.`
+  - `storage`: `Stores the user's selected backdrop URL, saved backgrounds list, enabled toggle state, and visual settings (opacity, blur, gradient, sidebar frosting, custom text color) locally in chrome.storage.local.`
   - `unlimitedStorage`: `Allows users to upload local high-resolution images, animated GIFs, and looping background videos (MP4/WEBM/OGG/MOV) stored locally as data URLs without exceeding the standard 10 MB storage quota.`
   - `Host permissions (https://chatgpt.com/*, https://chat.openai.com/*)`: `Required exclusively to inject the client-side content script that renders the background canvas layer and makes ChatGPT layout wrappers transparent.`
 
@@ -71,10 +72,10 @@ Canvas for ChatGPT lets you personalize chatgpt.com and chat.openai.com with zer
 ## Store Submission Steps
 
 1. **Chrome Web Store** (`https://chrome.google.com/webstore/devconsole`):
-   - Upload `build/canvas-for-chatgpt-v3.4.zip`, paste the listing copy & justifications above, upload `assets/store/screenshot-*.png` and `assets/store/promo-small-440x280.png`, set Privacy Policy URL to `https://aryantechie-007.github.io/Canvas-For-ChatGPT/privacy.html`, and submit for review.
+   - Upload `build/canvas-for-chatgpt-v4.0.zip`, paste the listing copy & justifications above, upload `assets/store/screenshot-*.png` and `assets/store/promo-small-440x280.png`, set Privacy Policy URL to `https://aryantechie-007.github.io/Canvas-For-ChatGPT/privacy.html`, and submit for review.
 2. **Microsoft Edge Add-ons** (`https://partner.microsoft.com/dashboard/microsoftedge`):
-   - Free registration. Upload `build/canvas-for-chatgpt-v3.4.zip`, `assets/store/icon-300.png`, screenshots, and Privacy Policy URL.
+   - Free registration. Upload `build/canvas-for-chatgpt-v4.0.zip`, `assets/store/icon-300.png`, screenshots, and Privacy Policy URL.
 3. **Opera Add-ons** (`https://addons.opera.com/developer/`):
-   - Free registration. Upload `build/canvas-for-chatgpt-v3.4.zip`, screenshots, and description.
+   - Free registration. Upload `build/canvas-for-chatgpt-v4.0.zip`, screenshots, and description.
 4. **Firefox Add-ons (AMO)** (`https://addons.mozilla.org/developers/`):
-   - Free registration. Upload `build/canvas-for-chatgpt-v3.4-firefox.zip`. If AMO requests source verification for the bundled TypeScript/Plasmo build, zip the repo source (excluding `node_modules/` and `build/`) and note build steps: `Node.js 18+`, `npm ci && npm run build:firefox`.
+   - Free registration. Upload `build/canvas-for-chatgpt-v4.0-firefox.zip`. If AMO requests source verification for the bundled TypeScript/Plasmo build, zip the repo source (excluding `node_modules/` and `build/`) and note build steps: `Node.js 18+`, `npm ci && npm run build:firefox`.

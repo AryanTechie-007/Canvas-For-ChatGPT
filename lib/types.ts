@@ -5,6 +5,7 @@ export interface CanvasConfig {
   blurAmount: number;
   gradientOpacity: number;
   sidebarFrosting: number;
+  textColor: string;
   savedBackgrounds: string[];
 }
 

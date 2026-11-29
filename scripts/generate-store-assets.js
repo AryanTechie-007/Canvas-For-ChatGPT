@@ -246,7 +246,7 @@ function buildShowcaseChatGptHtml() {
     <main role="main">
       <header data-testid="page-header">
         <span>ChatGPT ▾</span>
-        <span class="pill-badge">Canvas v3.4</span>
+        <span class="pill-badge">Canvas v4.0</span>
       </header>
       <section class="thread">
         <div class="user-msg">
@@ -352,10 +352,10 @@ function buildPromoHtml(width, height, isMarquee, iconDataUrl, bgDataUrl) {
         <span class="eyebrow">100% Client-Side • Zero Lag</span>
       </div>
       <h1>Canvas for ChatGPT</h1>
-      <p>Custom images, animated GIFs &amp; looping video backdrops with Clean or Frosted sidebars.</p>
+      <p>Custom images, animated GIFs, video backdrops, Clean/Frosted sidebars &amp; custom page text colors.</p>
       <div class="chips">
         <span class="chip">Offline Presets</span>
-        <span class="chip">Blur &amp; Opacity</span>
+        <span class="chip">Custom Text Color</span>
         <span class="chip">Clean / Frosted Sidebar</span>
         <span class="chip">Chrome &amp; Firefox</span>
       </div>
@@ -372,6 +372,7 @@ function buildPromoHtml(width, height, isMarquee, iconDataUrl, bgDataUrl) {
         <div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;"><span>Image Blur</span><span>12px</span></div><div style="height:6px;border-radius:999px;background:rgba(255,255,255,0.14);"><div style="width:18%;height:100%;border-radius:999px;background:#10a37f;"></div></div></div>
         <div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;"><span>Gradient Opacity</span><span>0.55</span></div><div style="height:6px;border-radius:999px;background:rgba(255,255,255,0.14);"><div style="width:55%;height:100%;border-radius:999px;background:#10a37f;"></div></div></div>
         <div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;"><span>Sidebar Frosting</span><span>Clean / 45%</span></div><div style="height:6px;border-radius:999px;background:rgba(255,255,255,0.14);"><div style="width:45%;height:100%;border-radius:999px;background:#10a37f;"></div></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;"><span>Text Color</span><span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:12px;height:12px;border-radius:999px;background:#7ee8c9;display:inline-block;"></span><span>#7EE8C9</span></span></div>
       </div>
       <div style="font-size:11.5px;color:rgba(255,255,255,0.65);">Chrome • Brave • Edge • Opera • Vivaldi • Arc • Firefox</div>
     </div>`

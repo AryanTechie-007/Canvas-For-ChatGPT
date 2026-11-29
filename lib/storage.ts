@@ -2,6 +2,7 @@ import { Storage } from "@plasmohq/storage";
 
 import { clampNumber, isValidBackdropUrl } from "./media";
 import { DEFAULT_PRESET_URL } from "./presets";
+import { normalizeHexColor } from "./styles";
 import type { CanvasConfig } from "./types";
 
 // Preserve existing storage key so upgrades retain saved backgrounds and visual settings
@@ -14,6 +15,7 @@ export const DEFAULT_CONFIG: CanvasConfig = {
   blurAmount: 0,
   gradientOpacity: 0.65,
   sidebarFrosting: 45,
+  textColor: "",
   savedBackgrounds: []
 };
 
@@ -83,6 +85,7 @@ export function normalizeConfig(raw: unknown): CanvasConfig {
       100,
       DEFAULT_CONFIG.sidebarFrosting
     ),
+    textColor: normalizeHexColor(obj.textColor),
     savedBackgrounds: Array.from(savedSet)
   };
 }

@@ -4,13 +4,13 @@
 
 # Canvas for ChatGPT
 
-Transform [ChatGPT](https://chatgpt.com/) into a calm, ultra-responsive workspace with zero-lag rendering, bundled offline presets, local image/GIF/video uploads, custom web URLs, customizable sidebar frosting, and real-time visual controls.
+Transform [ChatGPT](https://chatgpt.com/) into a calm, ultra-responsive workspace with zero-lag rendering, bundled offline presets, local image/GIF/video uploads, custom web URLs, customizable sidebar frosting, custom page text colors, and real-time visual controls.
 
 ---
 
 ## Features
 
-- **Zero-Lag CSS-First Engine (`v3.4`)**: Streamlined pure-CSS rendering pipeline that eliminates `getComputedStyle` and `getBoundingClientRect` DOM walks, attribute-thrashing observers, and heavy `:has()` layout scans during ChatGPT streaming and typing.
+- **Zero-Lag CSS-First Engine (`v4.0`)**: Streamlined pure-CSS rendering pipeline that eliminates `getComputedStyle` and `getBoundingClientRect` DOM walks, attribute-thrashing observers, and heavy `:has()` layout scans during ChatGPT streaming and typing.
 - **Cross-Browser Compatibility**: Dedicated packages for **Chromium** (Chrome, Brave, Edge, Opera, Vivaldi, Arc) and **Mozilla Firefox** (with full `browser_specific_settings.gecko` & `data_collection_permissions`).
 - **Bundled Offline Presets**: Four built-in client-side wallpapers ready instantaneously with zero network delay — *Twilight Peaks*, *Cosmic Nebula*, *Misty Pines*, and *Northern Aurora (Animated GIF)*.
 - **Local Media Uploads**: Upload static images, animated GIFs, or looping videos (`MP4`, `WEBM`, `OGG`, `MOV`) directly from your computer. Files are converted locally to data URLs and persisted in extension storage.
@@ -20,6 +20,7 @@ Transform [ChatGPT](https://chatgpt.com/) into a calm, ultra-responsive workspac
   - **Image Blur** (`0px` to `100px`)
   - **Gradient Opacity** (`0` to `1`)
   - **Sidebar Style & Frosting** (`Clean` at `0%` for a completely transparent sidebar, or `Frosted` `1%–100%` to tune glass tint & blur)
+  - **Custom Page Text Color** (`Default` native theme colors, full color picker, hex code input, or one-click quick swatches — automatically keeping dialogs, menus, code blocks, and the prompt composer readable)
 - **Theme-Aware ChatGPT Integration**: Automatically adapts to ChatGPT's dark and light modes, lets you toggle between a completely clean transparent sidebar and customizable frosted glass (`#stage-slideover-sidebar` & `#stage-popover-sidebar`), keeps the prompt composer as a clean rounded pill without rectangular outer boxes, and protects dialogs and menus.
 - **SPA & DOM Resilience**: Detects client-side route transitions (`pushState`, `replaceState`, `popstate`, Navigation API) and recovers automatically from React DOM updates via `MutationObserver`.
 
@@ -40,7 +41,7 @@ Transform [ChatGPT](https://chatgpt.com/) into a calm, ultra-responsive workspac
 
 ## Browser Installation Guide
 
-Download **`canvas-for-chatgpt-v3.4.zip`** (for Chromium browsers) or **`canvas-for-chatgpt-v3.4-firefox.zip`** (for Firefox) from [GitHub Releases](https://github.com/AryanTechie-007/Canvas-For-ChatGPT/releases) and **extract the ZIP** into a permanent folder on your computer (do not delete that folder afterward—or if updating locally, replace/extract into your folder and click **Reload** (`↻`) on the extension card).
+Download **`canvas-for-chatgpt-v4.0.zip`** (for Chromium browsers) or **`canvas-for-chatgpt-v4.0-firefox.zip`** (for Firefox) from [GitHub Releases](https://github.com/AryanTechie-007/Canvas-For-ChatGPT/releases) and **extract the ZIP** into a permanent folder on your computer (do not delete that folder afterward—or if updating locally, replace/extract into your folder and click **Reload** (`↻`) on the extension card).
 
 ### Google Chrome
 1. Go to `chrome://extensions`
@@ -79,9 +80,9 @@ Download **`canvas-for-chatgpt-v3.4.zip`** (for Chromium browsers) or **`canvas-
 4. Refresh `chatgpt.com` and open the extension from the toolbar / Site Control menu.
 
 ### Mozilla Firefox
-1. Download **`canvas-for-chatgpt-v3.4-firefox.zip`** from [GitHub Releases](https://github.com/AryanTechie-007/Canvas-For-ChatGPT/releases) (or build locally via `npm run build:firefox`).
+1. Download **`canvas-for-chatgpt-v4.0-firefox.zip`** from [GitHub Releases](https://github.com/AryanTechie-007/Canvas-For-ChatGPT/releases) (or build locally via `npm run build:firefox`).
 2. Open `about:debugging#/runtime/this-firefox` in Firefox (for local unpacked testing) or install the signed add-on via Firefox Add-ons (AMO).
-3. Click **Load Temporary Add-on…** and select `canvas-for-chatgpt-v3.4-firefox.zip` (or `build/firefox-mv2-prod/manifest.json`).
+3. Click **Load Temporary Add-on…** and select `canvas-for-chatgpt-v4.0-firefox.zip` (or `build/firefox-mv2-prod/manifest.json`).
 4. Open or refresh `chatgpt.com`.
 
 ### Safari
@@ -126,8 +127,8 @@ npm run package:all
 - `lib/presets.ts`: Bundled offline WebP/GIF preset wallpapers.
 - `lib/media.ts`: Media validation, video detection, and local `FileReader` data URL conversion.
 - `lib/storage.ts`: Normalized configuration persistence via `@plasmohq/storage` and `chrome.storage.local`.
-- `lib/styles.ts`: Pure-CSS transparency, configurable sidebar frosting, rounded composer pill, and dark/light gradient definitions.
-- `popup.tsx` & `popup.css`: Toolbar popup UI with presets, local upload, custom URLs, saved library, coalesced real-time visual sliders, and Clean/Frosted sidebar controls.
+- `lib/styles.ts`: Pure-CSS transparency, configurable sidebar frosting, custom page text color overrides, rounded composer pill, and dark/light gradient definitions.
+- `popup.tsx` & `popup.css`: Toolbar popup UI with presets, local upload, custom URLs, saved library, coalesced real-time visual sliders, Clean/Frosted sidebar controls, and custom page text color picker.
 - `options.tsx` & `options.css`: Options and documentation viewer rendering `README.md`.
 - `test/run-browser-tests.js`: End-to-end headless Chromium CDP suite validating Manifest V3 build compliance, extension popup + content integration, SPA stability, desktop/mobile sidebar & composer styling, streaming performance, and Options page rendering.
 

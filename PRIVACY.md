@@ -1,6 +1,6 @@
 # Privacy Policy — Canvas for ChatGPT
 
-**Last updated:** November 28, 2026
+**Last updated:** November 29, 2026
 
 **Canvas for ChatGPT** is a 100% client-side browser extension designed with privacy as a core principle.
 
@@ -8,7 +8,7 @@
 
 - **No personal data collected:** Canvas for ChatGPT does **not** collect, read, log, transmit, or sell your ChatGPT prompts, AI responses, browsing history, IP address, cookies, or account details.
 - **No analytics or telemetry:** The extension contains zero analytics SDKs, crash trackers, ads, or external API endpoints.
-- **Local-only storage:** Your selected background URL, uploaded media (stored locally as data URLs), saved backdrop gallery, and visual settings (image opacity, image blur, gradient opacity, and sidebar frosting) are stored solely on your device in `chrome.storage.local` (or `browser.storage.local` in Firefox).
+- **Local-only storage:** Your selected background URL, uploaded media (stored locally as data URLs), saved backdrop gallery, and visual settings (image opacity, image blur, gradient opacity, sidebar frosting, and custom text color) are stored solely on your device in `chrome.storage.local` (or `browser.storage.local` in Firefox).
 
 ## Permissions Explained
 

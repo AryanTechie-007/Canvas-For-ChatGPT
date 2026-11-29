@@ -16,6 +16,7 @@ import {
   COMPOSER_WRAPPER_ATTR,
   GRADIENT_ELEMENT_ID,
   MEDIA_ELEMENT_ID,
+  ROOT_CUSTOM_TEXT_CLASS,
   ROOT_DARK_CLASS,
   ROOT_ENABLED_CLASS,
   ROOT_LIGHT_CLASS,
@@ -142,7 +143,12 @@ function ensureRootClasses(theme: "dark" | "light"): void {
 function removeRootClasses(): void {
   const html = document.documentElement;
   if (!html) return;
-  html.classList.remove(ROOT_ENABLED_CLASS, ROOT_DARK_CLASS, ROOT_LIGHT_CLASS);
+  html.classList.remove(
+    ROOT_ENABLED_CLASS,
+    ROOT_DARK_CLASS,
+    ROOT_LIGHT_CLASS,
+    ROOT_CUSTOM_TEXT_CLASS
+  );
 }
 
 function tagAncestorChain(el: Element | null): void {
@@ -360,13 +366,42 @@ function clearSidebarFrosting(): void {
   html.style.removeProperty("--canvas-sidebar-blur");
 }
 
+function applyTextColor(textColor: string): void {
+  const html = document.documentElement;
+  if (!html) return;
+
+  if (!textColor) {
+    if (html.classList.contains(ROOT_CUSTOM_TEXT_CLASS)) {
+      html.classList.remove(ROOT_CUSTOM_TEXT_CLASS);
+    }
+    if (html.style.getPropertyValue("--canvas-text-color")) {
+      html.style.removeProperty("--canvas-text-color");
+    }
+    return;
+  }
+
+  if (html.style.getPropertyValue("--canvas-text-color") !== textColor) {
+    html.style.setProperty("--canvas-text-color", textColor);
+  }
+  if (!html.classList.contains(ROOT_CUSTOM_TEXT_CLASS)) {
+    html.classList.add(ROOT_CUSTOM_TEXT_CLASS);
+  }
+}
+
+function clearTextColor(): void {
+  const html = document.documentElement;
+  if (!html) return;
+  html.classList.remove(ROOT_CUSTOM_TEXT_CLASS);
+  html.style.removeProperty("--canvas-text-color");
+}
+
 function applyVisualsToBackdrop(
   backdrop: HTMLDivElement,
   visuals: CanvasConfig,
   theme: "dark" | "light"
 ): void {
   const wantVideo = isVideoUrl(visuals.backgroundImageUrl);
-  const signature = `${wantVideo ? "v" : "i"}|${visuals.backgroundImageUrl}|${visuals.mainImageOpacity}|${visuals.blurAmount}|${visuals.gradientOpacity}|${visuals.sidebarFrosting}|${theme}`;
+  const signature = `${wantVideo ? "v" : "i"}|${visuals.backgroundImageUrl}|${visuals.mainImageOpacity}|${visuals.blurAmount}|${visuals.gradientOpacity}|${visuals.sidebarFrosting}|${visuals.textColor}|${theme}`;
 
   if (
     signature === lastVisualSignature &&
@@ -471,6 +506,7 @@ function reconcileDom(): void {
     if (!currentConfig.enabled) {
       removeRootClasses();
       clearSidebarFrosting();
+      clearTextColor();
       (backdropEl ?? document.getElementById(BACKDROP_ELEMENT_ID))?.remove();
       removeStyleElement();
       clearDynamicAttributes();
@@ -485,6 +521,7 @@ function reconcileDom(): void {
 
     ensureStyleElement();
     ensureRootClasses(theme);
+    applyTextColor(currentConfig.textColor);
 
     const backdrop = ensureBackdropElement();
     if (backdrop) {
@@ -508,7 +545,9 @@ function scheduleStructuralSync(): void {
       !mediaEl?.isConnected ||
       !gradientEl?.isConnected ||
       !styleEl?.isConnected ||
-      !document.documentElement.classList.contains(ROOT_ENABLED_CLASS)
+      !document.documentElement.classList.contains(ROOT_ENABLED_CLASS) ||
+      Boolean(currentConfig.textColor) !==
+        document.documentElement.classList.contains(ROOT_CUSTOM_TEXT_CLASS)
     ) {
       reconcileDom();
       return;
@@ -585,7 +624,9 @@ function installObservers(): void {
     const wantDark = theme === "dark";
     if (
       root.classList.contains(ROOT_DARK_CLASS) !== wantDark ||
-      !root.classList.contains(ROOT_ENABLED_CLASS)
+      !root.classList.contains(ROOT_ENABLED_CLASS) ||
+      Boolean(currentConfig.textColor) !==
+        root.classList.contains(ROOT_CUSTOM_TEXT_CLASS)
     ) {
       reconcileDom();
     }
@@ -625,7 +666,9 @@ function installObservers(): void {
       !mediaEl?.isConnected ||
       !gradientEl?.isConnected ||
       !styleEl?.isConnected ||
-      !root.classList.contains(ROOT_ENABLED_CLASS)
+      !root.classList.contains(ROOT_ENABLED_CLASS) ||
+      Boolean(currentConfig.textColor) !==
+        root.classList.contains(ROOT_CUSTOM_TEXT_CLASS)
     ) {
       reconcileDom();
       return;
