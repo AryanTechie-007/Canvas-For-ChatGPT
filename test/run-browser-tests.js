@@ -889,6 +889,72 @@ async function runTests() {
     assert.equal(mintTextState.composerColor, "rgb(236, 236, 236)");
     assert.equal(mintTextState.preColor, "rgb(167, 243, 208)");
 
+    // Verify top header & scroll-fade overlays never turn into a colored bar matching the custom text color
+    const headerBarAudit = await cdp.evalInSession(
+      chatSession,
+      `(() => {
+        const main = document.querySelector("main");
+        const styleEl = document.createElement("style");
+        styleEl.id = "test-header-bar-style";
+        styleEl.textContent = \`
+          #test-header-scrim-host #page-header {
+            box-shadow: 0 18px 28px 12px currentColor;
+          }
+          #test-header-scrim-host #page-header::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(to bottom, currentColor, transparent);
+          }
+          #test-header-scrim-host .header-fade-overlay {
+            background-image: linear-gradient(to bottom, currentColor, transparent);
+            color: var(--main-surface-primary);
+          }
+        \`;
+        document.head.appendChild(styleEl);
+
+        const host = document.createElement("div");
+        host.id = "test-header-scrim-host";
+        host.innerHTML = \`
+          <div id="page-header" style="position: relative;">
+            <div class="header-inner-wrap" style="background-image: linear-gradient(to bottom, currentColor, transparent);">
+              <button type="button" class="header-model-btn">ChatGPT 5</button>
+            </div>
+            <div class="header-fade-overlay pointer-events-none" aria-hidden="true"></div>
+          </div>
+          <div class="obfuscated-top-fade" style="color: var(--bg-primary); background-image: linear-gradient(to bottom, currentColor, transparent);"></div>
+        \`;
+        main.prepend(host);
+
+        const headerEl = host.querySelector("#page-header");
+        const headerInner = host.querySelector(".header-inner-wrap");
+        const headerBtn = host.querySelector(".header-model-btn");
+        const fadeOverlay = host.querySelector(".header-fade-overlay");
+        const obfFade = host.querySelector(".obfuscated-top-fade");
+
+        const res = {
+          headerShadow: getComputedStyle(headerEl).boxShadow,
+          headerBeforeBg: getComputedStyle(headerEl, "::before").backgroundImage,
+          headerInnerBg: getComputedStyle(headerInner).backgroundImage,
+          headerBtnColor: getComputedStyle(headerBtn).color,
+          fadeOverlayBg: getComputedStyle(fadeOverlay).backgroundImage,
+          fadeOverlayColor: getComputedStyle(fadeOverlay).color,
+          obfFadeColor: getComputedStyle(obfFade).color
+        };
+
+        host.remove();
+        styleEl.remove();
+        return res;
+      })()`
+    );
+    assert.equal(headerBarAudit.headerShadow, "none");
+    assert.equal(headerBarAudit.headerBeforeBg, "none");
+    assert.equal(headerBarAudit.headerInnerBg, "none");
+    assert.equal(headerBarAudit.headerBtnColor, "rgb(126, 232, 201)");
+    assert.equal(headerBarAudit.fadeOverlayBg, "none");
+    assert.equal(headerBarAudit.fadeOverlayColor, "rgba(0, 0, 0, 0)");
+    assert.equal(headerBarAudit.obfFadeColor, "rgba(0, 0, 0, 0)");
+
     await cdp.evalInSession(
       popupSession,
       `(() => {
