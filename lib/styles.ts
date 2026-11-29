@@ -2,6 +2,7 @@ export const ROOT_ENABLED_CLASS = "canvas-for-chatgpt-enabled";
 export const ROOT_DARK_CLASS = "canvas-for-chatgpt-dark";
 export const ROOT_LIGHT_CLASS = "canvas-for-chatgpt-light";
 export const ROOT_CUSTOM_TEXT_CLASS = "canvas-for-chatgpt-custom-text";
+export const ROOT_CUSTOM_FONT_CLASS = "canvas-for-chatgpt-custom-font";
 
 export const STYLE_ELEMENT_ID = "canvas-for-chatgpt-styles";
 export const BACKDROP_ELEMENT_ID = "canvas-for-chatgpt-backdrop";
@@ -732,6 +733,150 @@ html.${ROOT_ENABLED_CLASS}.${ROOT_CUSTOM_TEXT_CLASS} :where(.markdown, .prose) {
   pre
 ) {
   color: var(--text-primary, #0d0d0d);
+}
+
+/* Custom uploaded chat font (v4.3.0): O(1) CSS override preserving code blocks, math, and modals */
+html.${ROOT_ENABLED_CLASS}.${ROOT_CUSTOM_FONT_CLASS} body,
+html.${ROOT_ENABLED_CLASS}.${ROOT_CUSTOM_FONT_CLASS} :where(
+  #__next,
+  #root,
+  [data-testid="root"],
+  [data-testid="ds-document-layout"],
+  [data-app-shell],
+  #web-mobile-root,
+  main,
+  [role="main"],
+  header,
+  #page-header,
+  [data-testid="page-header"],
+  #stage-slideover-sidebar,
+  #stage-popover-sidebar,
+  [data-testid="sidebar"],
+  [data-testid="stage-sidebar"],
+  nav[aria-label="Chat history"],
+  article,
+  [data-message-author-role],
+  [data-testid^="conversation-turn"],
+  .markdown,
+  .prose,
+  footer[data-ds-composer],
+  #prompt-textarea,
+  [data-composer-surface] textarea,
+  [data-composer-surface] [contenteditable="true"],
+  [${COMPOSER_ATTR}="true"] textarea,
+  [${COMPOSER_ATTR}="true"] [contenteditable="true"]
+):not(
+  [role="dialog"]:not(#stage-popover-sidebar),
+  [role="dialog"]:not(#stage-popover-sidebar) *,
+  [role="alertdialog"],
+  [role="alertdialog"] *,
+  [role="menu"],
+  [role="menu"] *,
+  [role="listbox"],
+  [role="listbox"] *,
+  [role="tooltip"],
+  [role="tooltip"] *,
+  [data-radix-popper-content-wrapper],
+  [data-radix-popper-content-wrapper] *
+),
+html.${ROOT_ENABLED_CLASS}.${ROOT_CUSTOM_FONT_CLASS} :where(
+  #__next,
+  #root,
+  main,
+  [role="main"],
+  header,
+  #page-header,
+  [data-testid="page-header"],
+  #stage-slideover-sidebar,
+  #stage-popover-sidebar,
+  [data-testid="sidebar"],
+  [data-testid="stage-sidebar"],
+  nav[aria-label="Chat history"],
+  article,
+  [data-message-author-role],
+  [data-testid^="conversation-turn"],
+  .markdown,
+  .prose,
+  footer[data-ds-composer]
+) :where(
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  li,
+  ol,
+  ul,
+  dt,
+  dd,
+  blockquote,
+  figcaption,
+  label,
+  span,
+  div,
+  a,
+  strong,
+  em,
+  b,
+  i,
+  small,
+  th,
+  td,
+  button,
+  textarea,
+  input,
+  time,
+  summary,
+  article,
+  section
+):not(
+  #${BACKDROP_ELEMENT_ID},
+  pre,
+  pre *,
+  code,
+  code *,
+  kbd,
+  samp,
+  .katex,
+  .katex *,
+  [class*="katex"],
+  [class*="katex"] *,
+  .MathJax,
+  .MathJax *,
+  svg,
+  svg *,
+  [role="dialog"]:not(#stage-popover-sidebar),
+  [role="dialog"]:not(#stage-popover-sidebar) *,
+  [role="alertdialog"],
+  [role="alertdialog"] *,
+  [role="menu"],
+  [role="menu"] *,
+  [role="listbox"],
+  [role="listbox"] *,
+  [role="tooltip"],
+  [role="tooltip"] *,
+  [data-radix-popper-content-wrapper],
+  [data-radix-popper-content-wrapper] *
+) {
+  font-family: var(--canvas-font-family), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+}
+
+/* Zero-specificity break of inherited custom font on preserved dialogs, menus, and monospace code */
+:where(html.${ROOT_ENABLED_CLASS}.${ROOT_CUSTOM_FONT_CLASS}) :where(
+  [role="dialog"]:not(#stage-popover-sidebar),
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [role="tooltip"],
+  [data-radix-popper-content-wrapper]
+) {
+  font-family: var(--font-sans, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+}
+
+:where(html.${ROOT_ENABLED_CLASS}.${ROOT_CUSTOM_FONT_CLASS}) :where(pre, code, kbd, samp) {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
 }
 `.trim();
 }

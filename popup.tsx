@@ -2,6 +2,13 @@ import React, { useEffect, useRef, useState } from "react";
 
 import "./popup.css";
 import {
+  ACCEPTED_FONT_INPUT,
+  deriveFontDisplayName,
+  isAcceptedFontFile,
+  probeFontDataUrl,
+  readFontFileAsDataUrl
+} from "./lib/fonts";
+import {
   ACCEPTED_MEDIA_INPUT,
   isAcceptedMediaFile,
   isValidBackdropUrl,
@@ -17,7 +24,7 @@ import {
   watchConfig
 } from "./lib/storage";
 import { TEXT_COLOR_PRESETS, normalizeHexColor } from "./lib/styles";
-import type { CanvasConfig, GetConfigResponse } from "./lib/types";
+import type { CanvasConfig, GetConfigResponse, SavedFont } from "./lib/types";
 
 function sendTabMessage<T>(
   tabId: number,
@@ -111,8 +118,13 @@ export default function IndexPopup() {
     text: string;
     isError?: boolean;
   } | null>(null);
+  const [fontStatusMsg, setFontStatusMsg] = useState<{
+    text: string;
+    isError?: boolean;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fontInputRef = useRef<HTMLInputElement | null>(null);
   const pendingPartialRef = useRef<Partial<CanvasConfig> | null>(null);
   const isFlushingRef = useRef(false);
   const activeTabIdRef = useRef<number | null>(null);
@@ -344,6 +356,70 @@ export default function IndexPopup() {
     });
   }
 
+  async function handleFontUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!isAcceptedFontFile(file)) {
+      setFontStatusMsg({
+        text: "Unsupported font. Choose a .woff2, .woff, .ttf, or .otf file.",
+        isError: true
+      });
+      return;
+    }
+
+    try {
+      setFontStatusMsg({ text: `Loading ${file.name}...` });
+      const dataUrl = await readFontFileAsDataUrl(file);
+      await probeFontDataUrl(dataUrl);
+
+      const latest = cfgRef.current;
+      const existing = latest.savedFonts.find((f) => f.dataUrl === dataUrl);
+      if (existing) {
+        commitPartial({ activeFontId: existing.id });
+        setFontStatusMsg({ text: `Applied "${existing.name}".` });
+        return;
+      }
+
+      const newFont: SavedFont = {
+        id: `font-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: deriveFontDisplayName(file.name),
+        dataUrl
+      };
+      commitPartial({
+        savedFonts: [newFont, ...latest.savedFonts],
+        activeFontId: newFont.id
+      });
+      setFontStatusMsg({ text: `Applied & saved "${newFont.name}".` });
+    } catch (error) {
+      setFontStatusMsg({
+        text:
+          error instanceof Error
+            ? error.message
+            : "Could not load selected font file.",
+        isError: true
+      });
+    }
+  }
+
+  function handleSelectFont(fontId: string) {
+    setFontStatusMsg(null);
+    commitPartial({ activeFontId: fontId });
+  }
+
+  function handleDeleteFont(fontId: string) {
+    const latest = cfgRef.current;
+    const nextFonts = latest.savedFonts.filter((f) => f.id !== fontId);
+    const nextActiveId =
+      latest.activeFontId === fontId ? "" : latest.activeFontId;
+    commitPartial({
+      savedFonts: nextFonts,
+      activeFontId: nextActiveId
+    });
+    setFontStatusMsg({ text: "Removed saved font." });
+  }
+
   function handleOpenOptions() {
     if (chrome.runtime?.openOptionsPage) {
       chrome.runtime.openOptionsPage();
@@ -438,8 +514,9 @@ export default function IndexPopup() {
             type="button"
             className="btn btn-full"
             data-testid="upload-media-btn"
+            title="Upload local image, GIF, or MP4/WEBM/OGG/MOV video"
             onClick={() => fileInputRef.current?.click()}>
-            Upload Local Media (Image, GIF, MP4/WEBM/OGG/MOV)
+            Upload Media (Image, GIF, Video)
           </button>
         </div>
 
@@ -703,6 +780,81 @@ export default function IndexPopup() {
               })}
             </div>
           </div>
+        </div>
+
+        <div className="font-control-group">
+          <div className="slider-meta">
+            <span>Chat Font</span>
+            <div className="text-color-meta-actions">
+              <span className="slider-value" data-testid="font-value">
+                {cfg.savedFonts.find((f) => f.id === cfg.activeFontId)?.name ||
+                  "Auto"}
+              </span>
+              <button
+                type="button"
+                data-testid="font-default"
+                className={`sidebar-mode-btn ${!cfg.activeFontId ? "active" : ""}`}
+                onClick={() => handleSelectFont("")}>
+                Default
+              </button>
+            </div>
+          </div>
+
+          <input
+            ref={fontInputRef}
+            type="file"
+            accept={ACCEPTED_FONT_INPUT}
+            data-testid="upload-font-input"
+            style={{ display: "none" }}
+            onChange={handleFontUpload}
+          />
+          <button
+            type="button"
+            className="btn btn-full font-upload-btn"
+            data-testid="upload-font-btn"
+            onClick={() => fontInputRef.current?.click()}>
+            Upload Font (.woff2, .woff, .ttf, .otf)
+          </button>
+
+          {fontStatusMsg && (
+            <div
+              className={`status-msg ${fontStatusMsg.isError ? "error" : ""}`}
+              data-testid="font-status-message">
+              {fontStatusMsg.text}
+            </div>
+          )}
+
+          {cfg.savedFonts.length > 0 && (
+            <div className="saved-fonts-row" data-testid="saved-fonts-list">
+              {cfg.savedFonts.map((font, idx) => {
+                const isSelected = cfg.activeFontId === font.id;
+                return (
+                  <div
+                    key={font.id}
+                    className={`saved-font-chip ${isSelected ? "selected" : ""}`}
+                    data-testid={`saved-font-${idx}`}>
+                    <button
+                      type="button"
+                      className="saved-font-apply"
+                      data-testid={`saved-font-apply-${idx}`}
+                      title={`Apply ${font.name}`}
+                      onClick={() => handleSelectFont(font.id)}>
+                      {font.name}
+                    </button>
+                    <button
+                      type="button"
+                      className="saved-font-delete"
+                      data-testid={`saved-font-delete-${idx}`}
+                      aria-label={`Remove ${font.name}`}
+                      title={`Remove ${font.name}`}
+                      onClick={() => handleDeleteFont(font.id)}>
+                      ✕
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
     </div>

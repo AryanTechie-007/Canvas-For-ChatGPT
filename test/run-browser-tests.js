@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * End-to-end Chromium Manifest V3, CDP & zero-lag streaming verification suite
- * for Canvas for ChatGPT v4.2.1.
+ * for Canvas for ChatGPT v4.3.0.
  */
 
 const assert = require("node:assert/strict");
@@ -263,7 +263,7 @@ function verifyManifestV3Build() {
   assert.equal(manifest.manifest_version, 3, "manifest_version must be 3");
   assert.equal(manifest.name, "Canvas for ChatGPT");
   assert.equal(manifest.version, pkg.version);
-  assert.equal(manifest.version_name, "v4.2.1");
+  assert.equal(manifest.version_name, "v4.3.0");
   assert.equal(
     manifest.browser_specific_settings,
     undefined,
@@ -495,7 +495,11 @@ async function runTests() {
               requestId: params.requestId,
               responseCode: 200,
               responseHeaders: [
-                { name: "Content-Type", value: "text/html; charset=utf-8" }
+                { name: "Content-Type", value: "text/html; charset=utf-8" },
+                {
+                  name: "Content-Security-Policy",
+                  value: "font-src 'self' https://cdn.oaistatic.com;"
+                }
               ],
               body: Buffer.from(body, "utf8").toString("base64")
             },
@@ -1036,6 +1040,222 @@ async function runTests() {
       "re-apply mint text color"
     );
 
+    // Test Custom Font Upload under strict font-src CSP (Upload -> Metrics & Computed Font -> Preserved Code/KaTeX/Dialog -> Default -> Re-apply -> Delete -> Re-apply)
+    const fontCandidatePaths = [
+      "C:\\Windows\\Fonts\\consola.ttf",
+      "C:\\Windows\\Fonts\\cour.ttf",
+      "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+      "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+      "/System/Library/Fonts/Supplemental/Courier New.ttf"
+    ];
+    const fontFilePath = fontCandidatePaths.find((p) => fs.existsSync(p));
+    assert.ok(fontFilePath, "Expected a local system monospace .ttf font for E2E font upload testing");
+    const fontBase64 = fs.readFileSync(fontFilePath).toString("base64");
+
+    const baselineMetricWidth = await cdp.evalInSession(
+      chatSession,
+      `(() => {
+        const md = document.querySelector('[data-message-author-role="assistant"] .markdown');
+        const probe = document.createElement("span");
+        probe.id = "font-width-probe";
+        probe.style.display = "inline-block";
+        probe.style.fontSize = "16px";
+        probe.textContent = "MMMMMMMMMM iiiiiiiiii 1234567890";
+        md.appendChild(probe);
+        return probe.getBoundingClientRect().width;
+      })()`
+    );
+
+    // Reject unsupported non-font upload cleanly
+    await cdp.evalInSession(
+      popupSession,
+      `(() => {
+        const file = new File(["not a font"], "readme.txt", { type: "text/plain" });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        const input = document.querySelector('[data-testid="upload-font-input"]');
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`
+    );
+    const badFontMsg = await waitFor(
+      async () =>
+        cdp.evalInSession(
+          popupSession,
+          `document.querySelector('[data-testid="font-status-message"]')?.textContent || null`
+        ),
+      4000,
+      100,
+      "invalid font error message"
+    );
+    assert.ok(badFontMsg.includes("Unsupported font"));
+
+    // Upload valid .ttf font (with empty MIME type to verify extension fallback)
+    await cdp.evalInSession(
+      popupSession,
+      `(() => {
+        const bin = Uint8Array.from(atob(${JSON.stringify(fontBase64)}), (c) => c.charCodeAt(0));
+        const file = new File([bin], "My_Chat_Mono.ttf", { type: "" });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        const input = document.querySelector('[data-testid="upload-font-input"]');
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`
+    );
+
+    const fontAppliedState = await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `(() => {
+            if (!document.documentElement.classList.contains("canvas-for-chatgpt-custom-font")) return null;
+            const md = document.querySelector('[data-message-author-role="assistant"] .markdown');
+            const pStyle = getComputedStyle(md.querySelector("p")).fontFamily;
+            if (!pStyle.includes("CanvasUserFont_")) return null;
+
+            const pre = document.createElement("pre");
+            pre.style.fontFamily = "monospace";
+            pre.innerHTML = "<code>const f = 1;</code>";
+            const katex = document.createElement("span");
+            katex.className = "katex";
+            katex.style.fontFamily = "serif";
+            katex.textContent = "x+y";
+            md.appendChild(pre);
+            md.appendChild(katex);
+
+            const probe = document.getElementById("font-width-probe");
+            const res = {
+              cssVar: document.documentElement.style.getPropertyValue("--canvas-font-family"),
+              assistantFont: pStyle,
+              userFont: getComputedStyle(document.querySelector('[data-message-author-role="user"] div')).fontFamily,
+              composerFont: getComputedStyle(document.getElementById("prompt-textarea")).fontFamily,
+              sidebarFont: getComputedStyle(document.querySelector('nav[aria-label="Chat history"] a')).fontFamily,
+              dialogFont: getComputedStyle(document.querySelector('[role="dialog"]')).fontFamily,
+              preFont: getComputedStyle(pre.querySelector("code")).fontFamily,
+              katexFont: getComputedStyle(katex).fontFamily,
+              probeWidth: probe.getBoundingClientRect().width
+            };
+            pre.remove();
+            katex.remove();
+            return res;
+          })()`
+        ),
+      8000,
+      100,
+      "custom uploaded font application under CSP"
+    );
+    assert.ok(fontAppliedState.cssVar.includes("CanvasUserFont_"));
+    assert.ok(fontAppliedState.assistantFont.includes("CanvasUserFont_"));
+    assert.ok(fontAppliedState.userFont.includes("CanvasUserFont_"));
+    assert.ok(fontAppliedState.composerFont.includes("CanvasUserFont_"));
+    assert.ok(fontAppliedState.sidebarFont.includes("CanvasUserFont_"));
+    assert.equal(fontAppliedState.dialogFont.includes("CanvasUserFont_"), false);
+    assert.equal(fontAppliedState.preFont.includes("CanvasUserFont_"), false);
+    assert.equal(fontAppliedState.katexFont.includes("CanvasUserFont_"), false);
+    assert.notEqual(
+      fontAppliedState.probeWidth,
+      baselineMetricWidth,
+      `Expected uploaded font to alter rendered text width (${baselineMetricWidth} -> ${fontAppliedState.probeWidth})`
+    );
+
+    await cdp.evalInSession(
+      chatSession,
+      `document.getElementById("font-width-probe")?.remove()`
+    );
+
+    const fontLabel = await waitFor(
+      async () =>
+        cdp.evalInSession(
+          popupSession,
+          `document.querySelector('[data-testid="font-value"]')?.textContent`
+        ),
+      4000,
+      100,
+      "saved font display name in popup"
+    );
+    assert.equal(fontLabel, "My Chat Mono");
+
+    // Toggle back to Default font and re-apply via saved chip
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="font-default"]').click()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `!document.documentElement.classList.contains("canvas-for-chatgpt-custom-font")`
+        ),
+      5000,
+      100,
+      "reset font to Default"
+    );
+
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="saved-font-apply-0"]').click()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `document.documentElement.classList.contains("canvas-for-chatgpt-custom-font")`
+        ),
+      5000,
+      100,
+      "re-apply saved font chip"
+    );
+
+    // Delete saved font chip and verify clean reset, then re-upload for SPA/recovery/teardown coverage
+    await cdp.evalInSession(
+      popupSession,
+      `document.querySelector('[data-testid="saved-font-delete-0"]').click()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          popupSession,
+          `!document.querySelector('[data-testid="saved-font-0"]')`
+        ),
+      5000,
+      100,
+      "delete saved font chip"
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `!document.documentElement.classList.contains("canvas-for-chatgpt-custom-font")`
+        ),
+      5000,
+      100,
+      "active font cleared on delete"
+    );
+
+    await cdp.evalInSession(
+      popupSession,
+      `(() => {
+        const bin = Uint8Array.from(atob(${JSON.stringify(fontBase64)}), (c) => c.charCodeAt(0));
+        const file = new File([bin], "ChatFont.ttf", { type: "font/ttf" });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        const input = document.querySelector('[data-testid="upload-font-input"]');
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`
+    );
+    await waitFor(
+      async () =>
+        cdp.evalInSession(
+          chatSession,
+          `document.documentElement.classList.contains("canvas-for-chatgpt-custom-font")`
+        ),
+      6000,
+      100,
+      "re-upload custom font for SPA & recovery checks"
+    );
+
     // Apply custom MP4 video URL
     await cdp.evalInSession(
       popupSession,
@@ -1450,7 +1670,7 @@ async function runTests() {
       `(() => {
         document.getElementById("canvas-for-chatgpt-backdrop")?.remove();
         document.getElementById("canvas-for-chatgpt-styles")?.remove();
-        document.documentElement.classList.remove("canvas-for-chatgpt-enabled", "canvas-for-chatgpt-custom-text");
+        document.documentElement.classList.remove("canvas-for-chatgpt-enabled", "canvas-for-chatgpt-custom-text", "canvas-for-chatgpt-custom-font");
       })()`
     );
 
@@ -1463,7 +1683,8 @@ async function runTests() {
             document.getElementById("canvas-for-chatgpt-media") &&
             document.getElementById("canvas-for-chatgpt-styles") &&
             document.documentElement.classList.contains("canvas-for-chatgpt-enabled") &&
-            document.documentElement.classList.contains("canvas-for-chatgpt-custom-text")
+            document.documentElement.classList.contains("canvas-for-chatgpt-custom-text") &&
+            document.documentElement.classList.contains("canvas-for-chatgpt-custom-font")
           )`
         ),
       5000,
@@ -1486,7 +1707,9 @@ async function runTests() {
             !document.getElementById("canvas-for-chatgpt-styles") &&
             !document.documentElement.classList.contains("canvas-for-chatgpt-enabled") &&
             !document.documentElement.classList.contains("canvas-for-chatgpt-custom-text") &&
+            !document.documentElement.classList.contains("canvas-for-chatgpt-custom-font") &&
             !document.documentElement.style.getPropertyValue("--canvas-text-color") &&
+            !document.documentElement.style.getPropertyValue("--canvas-font-family") &&
             document.querySelectorAll("[data-canvas-chatgpt-composer], [data-canvas-chatgpt-composer-wrapper], [data-canvas-chatgpt-ancestor]").length === 0
           )`
         ),

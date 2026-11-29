@@ -1,5 +1,6 @@
 import type { PlasmoCSConfig } from "plasmo";
 
+import { dataUrlToUint8Array, getCanvasFontFamilyName } from "./lib/fonts";
 import { isVideoUrl } from "./lib/media";
 import {
   DEFAULT_CONFIG,
@@ -16,6 +17,7 @@ import {
   COMPOSER_WRAPPER_ATTR,
   GRADIENT_ELEMENT_ID,
   MEDIA_ELEMENT_ID,
+  ROOT_CUSTOM_FONT_CLASS,
   ROOT_CUSTOM_TEXT_CLASS,
   ROOT_DARK_CLASS,
   ROOT_ENABLED_CLASS,
@@ -46,6 +48,7 @@ const SIDEBAR_ROOT_SELECTOR =
 
 let currentConfig: CanvasConfig = {
   ...DEFAULT_CONFIG,
+  savedFonts: [],
   savedBackgrounds: []
 };
 
@@ -59,6 +62,10 @@ let backdropEl: HTMLDivElement | null = null;
 let mediaEl: HTMLImageElement | HTMLVideoElement | null = null;
 let gradientEl: HTMLDivElement | null = null;
 let lastVisualSignature = "";
+
+const loadedFontFaces = new Map<string, FontFace>();
+let activeFontToken = 0;
+let inFlightFontKey = "";
 
 function detectTheme(): "dark" | "light" {
   const checkEl = (el: Element | null): "dark" | "light" | null => {
@@ -147,7 +154,8 @@ function removeRootClasses(): void {
     ROOT_ENABLED_CLASS,
     ROOT_DARK_CLASS,
     ROOT_LIGHT_CLASS,
-    ROOT_CUSTOM_TEXT_CLASS
+    ROOT_CUSTOM_TEXT_CLASS,
+    ROOT_CUSTOM_FONT_CLASS
   );
 }
 
@@ -395,13 +403,120 @@ function clearTextColor(): void {
   html.style.removeProperty("--canvas-text-color");
 }
 
+function clearCustomFont(purgeFaces = false): void {
+  activeFontToken++;
+  inFlightFontKey = "";
+  const html = document.documentElement;
+  if (html) {
+    html.classList.remove(ROOT_CUSTOM_FONT_CLASS);
+    html.style.removeProperty("--canvas-font-family");
+  }
+  if (purgeFaces && typeof document !== "undefined" && document.fonts) {
+    for (const face of loadedFontFaces.values()) {
+      try {
+        document.fonts.delete(face);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+    loadedFontFaces.clear();
+  }
+}
+
+function applyCustomFont(cfg: CanvasConfig): void {
+  const html = document.documentElement;
+  if (!html) return;
+
+  const font = cfg.activeFontId
+    ? cfg.savedFonts.find((item) => item.id === cfg.activeFontId)
+    : undefined;
+
+  if (!font) {
+    clearCustomFont(false);
+    return;
+  }
+
+  const cacheKey = `${font.id}|${font.dataUrl}`;
+  const familyName = getCanvasFontFamilyName(font.id);
+  const familyCssValue = `"${familyName}"`;
+
+  const activate = () => {
+    if (!currentConfig.enabled || currentConfig.activeFontId !== font.id) {
+      return;
+    }
+    if (html.style.getPropertyValue("--canvas-font-family") !== familyCssValue) {
+      html.style.setProperty("--canvas-font-family", familyCssValue);
+    }
+    if (!html.classList.contains(ROOT_CUSTOM_FONT_CLASS)) {
+      html.classList.add(ROOT_CUSTOM_FONT_CLASS);
+    }
+  };
+
+  const cached = loadedFontFaces.get(cacheKey);
+  if (cached) {
+    inFlightFontKey = "";
+    if (
+      typeof document !== "undefined" &&
+      document.fonts &&
+      !document.fonts.has(cached)
+    ) {
+      try {
+        document.fonts.add(cached);
+      } catch {
+        // Ignore duplicate FontFace add
+      }
+    }
+    activate();
+    return;
+  }
+
+  if (inFlightFontKey === cacheKey) {
+    return;
+  }
+
+  const bytes = dataUrlToUint8Array(font.dataUrl);
+  if (!bytes || typeof FontFace === "undefined" || !document.fonts) {
+    clearCustomFont(false);
+    return;
+  }
+
+  const token = ++activeFontToken;
+  inFlightFontKey = cacheKey;
+  const face = new FontFace(familyName, bytes);
+  void face
+    .load()
+    .then((loaded) => {
+      if (inFlightFontKey === cacheKey) {
+        inFlightFontKey = "";
+      }
+      if (
+        token !== activeFontToken ||
+        !currentConfig.enabled ||
+        currentConfig.activeFontId !== font.id
+      ) {
+        return;
+      }
+      loadedFontFaces.set(cacheKey, loaded);
+      document.fonts.add(loaded);
+      activate();
+    })
+    .catch(() => {
+      if (inFlightFontKey === cacheKey) {
+        inFlightFontKey = "";
+      }
+      if (token === activeFontToken) {
+        clearCustomFont(false);
+      }
+    });
+}
+
 function applyVisualsToBackdrop(
   backdrop: HTMLDivElement,
   visuals: CanvasConfig,
   theme: "dark" | "light"
 ): void {
   const wantVideo = isVideoUrl(visuals.backgroundImageUrl);
-  const signature = `${wantVideo ? "v" : "i"}|${visuals.backgroundImageUrl}|${visuals.mainImageOpacity}|${visuals.blurAmount}|${visuals.gradientOpacity}|${visuals.sidebarFrosting}|${visuals.textColor}|${theme}`;
+  const signature = `${wantVideo ? "v" : "i"}|${visuals.backgroundImageUrl}|${visuals.mainImageOpacity}|${visuals.blurAmount}|${visuals.gradientOpacity}|${visuals.sidebarFrosting}|${visuals.textColor}|${visuals.activeFontId}|${theme}`;
 
   if (
     signature === lastVisualSignature &&
@@ -507,6 +622,7 @@ function reconcileDom(): void {
       removeRootClasses();
       clearSidebarFrosting();
       clearTextColor();
+      clearCustomFont(true);
       (backdropEl ?? document.getElementById(BACKDROP_ELEMENT_ID))?.remove();
       removeStyleElement();
       clearDynamicAttributes();
@@ -522,6 +638,7 @@ function reconcileDom(): void {
     ensureStyleElement();
     ensureRootClasses(theme);
     applyTextColor(currentConfig.textColor);
+    applyCustomFont(currentConfig);
 
     const backdrop = ensureBackdropElement();
     if (backdrop) {
@@ -547,7 +664,10 @@ function scheduleStructuralSync(): void {
       !styleEl?.isConnected ||
       !document.documentElement.classList.contains(ROOT_ENABLED_CLASS) ||
       Boolean(currentConfig.textColor) !==
-        document.documentElement.classList.contains(ROOT_CUSTOM_TEXT_CLASS)
+        document.documentElement.classList.contains(ROOT_CUSTOM_TEXT_CLASS) ||
+      (!inFlightFontKey &&
+        Boolean(currentConfig.activeFontId) !==
+          document.documentElement.classList.contains(ROOT_CUSTOM_FONT_CLASS))
     ) {
       reconcileDom();
       return;
@@ -626,7 +746,10 @@ function installObservers(): void {
       root.classList.contains(ROOT_DARK_CLASS) !== wantDark ||
       !root.classList.contains(ROOT_ENABLED_CLASS) ||
       Boolean(currentConfig.textColor) !==
-        root.classList.contains(ROOT_CUSTOM_TEXT_CLASS)
+        root.classList.contains(ROOT_CUSTOM_TEXT_CLASS) ||
+      (!inFlightFontKey &&
+        Boolean(currentConfig.activeFontId) !==
+          root.classList.contains(ROOT_CUSTOM_FONT_CLASS))
     ) {
       reconcileDom();
     }
@@ -668,7 +791,10 @@ function installObservers(): void {
       !styleEl?.isConnected ||
       !root.classList.contains(ROOT_ENABLED_CLASS) ||
       Boolean(currentConfig.textColor) !==
-        root.classList.contains(ROOT_CUSTOM_TEXT_CLASS)
+        root.classList.contains(ROOT_CUSTOM_TEXT_CLASS) ||
+      (!inFlightFontKey &&
+        Boolean(currentConfig.activeFontId) !==
+          root.classList.contains(ROOT_CUSTOM_FONT_CLASS))
     ) {
       reconcileDom();
       return;

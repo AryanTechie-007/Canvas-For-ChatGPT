@@ -39,8 +39,8 @@ body {
 .popup-shell {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px 12px;
+  gap: 5px;
+  padding: 8px 11px;
 }
 
 .popup-header {
@@ -48,7 +48,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-bottom: 6px;
+  padding-bottom: 5px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -154,8 +154,8 @@ body {
 .panel-section {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 6px 10px;
   border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -184,7 +184,7 @@ body {
 .preset-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
+  gap: 5px;
 }
 
 .preset-card {
@@ -214,7 +214,7 @@ body {
 
 .preset-thumb {
   width: 100%;
-  height: 36px;
+  height: 27px;
   object-fit: cover;
   display: block;
 }
@@ -224,7 +224,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  padding: 4px 6px;
+  padding: 3px 6px;
   font-size: 11px;
   font-weight: 550;
 }
@@ -249,7 +249,7 @@ body {
   background: var(--surface-2);
   color: var(--text);
   border-radius: var(--radius-sm);
-  padding: 6px 9px;
+  padding: 5px 8px;
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
@@ -301,7 +301,7 @@ body {
   background: var(--bg);
   color: var(--text);
   border-radius: var(--radius-sm);
-  padding: 6px 8px;
+  padding: 5px 8px;
   font-size: 11.5px;
   outline: none;
 }
@@ -379,7 +379,7 @@ body {
 .slider-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .slider-meta {
@@ -403,7 +403,7 @@ body {
 .sidebar-control-group {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   padding-top: 5px;
   border-top: 1px solid var(--border);
 }
@@ -437,7 +437,7 @@ body {
 .text-color-control-group {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   padding-top: 5px;
   border-top: 1px solid var(--border);
 }
@@ -520,4 +520,72 @@ body {
 .color-swatch-btn.selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent);
+}
+
+.font-control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 5px;
+  border-top: 1px solid var(--border);
+}
+
+.font-upload-btn {
+  padding: 5px 9px;
+  font-size: 11.5px;
+}
+
+.saved-fonts-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.saved-font-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  overflow: hidden;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.saved-font-chip.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.saved-font-apply {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 7px 3px 9px;
+  cursor: pointer;
+  max-width: 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.saved-font-chip.selected .saved-font-apply {
+  color: #7ee8c9;
+}
+
+.saved-font-delete {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 7px 3px 2px;
+  cursor: pointer;
+}
+
+.saved-font-delete:hover {
+  color: #ff9a98;
 }

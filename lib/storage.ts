@@ -1,5 +1,6 @@
 import { Storage } from "@plasmohq/storage";
 
+import { sanitizeSavedFonts } from "./fonts";
 import { clampNumber, isValidBackdropUrl } from "./media";
 import { DEFAULT_PRESET_URL } from "./presets";
 import { normalizeHexColor } from "./styles";
@@ -16,6 +17,8 @@ export const DEFAULT_CONFIG: CanvasConfig = {
   gradientOpacity: 0.65,
   sidebarFrosting: 45,
   textColor: "",
+  activeFontId: "",
+  savedFonts: [],
   savedBackgrounds: []
 };
 
@@ -37,6 +40,7 @@ export function normalizeConfig(raw: unknown): CanvasConfig {
   if (!parsed || typeof parsed !== "object") {
     return {
       ...DEFAULT_CONFIG,
+      savedFonts: [],
       savedBackgrounds: [...DEFAULT_CONFIG.savedBackgrounds]
     };
   }
@@ -56,6 +60,14 @@ export function normalizeConfig(raw: unknown): CanvasConfig {
       }
     }
   }
+
+  const savedFonts = sanitizeSavedFonts(obj.savedFonts);
+  const rawFontId =
+    typeof obj.activeFontId === "string" ? obj.activeFontId.trim() : "";
+  const activeFontId =
+    rawFontId && savedFonts.some((font) => font.id === rawFontId)
+      ? rawFontId
+      : "";
 
   return {
     enabled:
@@ -86,6 +98,8 @@ export function normalizeConfig(raw: unknown): CanvasConfig {
       DEFAULT_CONFIG.sidebarFrosting
     ),
     textColor: normalizeHexColor(obj.textColor),
+    activeFontId,
+    savedFonts,
     savedBackgrounds: Array.from(savedSet)
   };
 }
@@ -162,6 +176,10 @@ export function mergeConfigPartial(
   return normalizeConfig({
     ...current,
     ...partial,
+    savedFonts:
+      partial.savedFonts !== undefined
+        ? partial.savedFonts
+        : current.savedFonts,
     savedBackgrounds:
       partial.savedBackgrounds !== undefined
         ? partial.savedBackgrounds

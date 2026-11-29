@@ -246,7 +246,7 @@ function buildShowcaseChatGptHtml() {
     <main role="main">
       <header data-testid="page-header">
         <span>ChatGPT ▾</span>
-        <span class="pill-badge">Canvas v4.2.1</span>
+        <span class="pill-badge">Canvas v4.3.0</span>
       </header>
       <section class="thread">
         <div class="user-msg">
@@ -352,12 +352,12 @@ function buildPromoHtml(width, height, isMarquee, iconDataUrl, bgDataUrl) {
         <span class="eyebrow">100% Client-Side • Zero Lag</span>
       </div>
       <h1>Canvas for ChatGPT</h1>
-      <p>Custom images, animated GIFs, video backdrops, Clean/Frosted sidebars &amp; custom page text colors.</p>
+      <p>Custom images, animated GIFs, video backdrops, Clean/Frosted sidebars, custom text colors &amp; uploaded fonts.</p>
       <div class="chips">
         <span class="chip">Offline Presets</span>
         <span class="chip">Custom Text Color</span>
+        <span class="chip">Custom Chat Fonts</span>
         <span class="chip">Clean / Frosted Sidebar</span>
-        <span class="chip">Chrome &amp; Firefox</span>
       </div>
     </div>
     ${

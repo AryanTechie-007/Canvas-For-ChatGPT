@@ -1,3 +1,9 @@
+export interface SavedFont {
+  id: string;
+  name: string;
+  dataUrl: string;
+}
+
 export interface CanvasConfig {
   enabled: boolean;
   backgroundImageUrl: string;
@@ -6,6 +12,8 @@ export interface CanvasConfig {
   gradientOpacity: number;
   sidebarFrosting: number;
   textColor: string;
+  activeFontId: string;
+  savedFonts: SavedFont[];
   savedBackgrounds: string[];
 }
 
