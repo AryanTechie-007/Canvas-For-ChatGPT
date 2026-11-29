@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * End-to-end Chromium Manifest V3, CDP & zero-lag streaming verification suite
- * for Canvas for ChatGPT v4.0.
+ * for Canvas for ChatGPT v4.1.
  */
 
 const assert = require("node:assert/strict");
@@ -263,7 +263,7 @@ function verifyManifestV3Build() {
   assert.equal(manifest.manifest_version, 3, "manifest_version must be 3");
   assert.equal(manifest.name, "Canvas for ChatGPT");
   assert.equal(manifest.version, pkg.version);
-  assert.equal(manifest.version_name, "v4.0");
+  assert.equal(manifest.version_name, "v4.1");
   assert.equal(
     manifest.browser_specific_settings,
     undefined,

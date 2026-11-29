@@ -246,7 +246,7 @@ function buildShowcaseChatGptHtml() {
     <main role="main">
       <header data-testid="page-header">
         <span>ChatGPT ▾</span>
-        <span class="pill-badge">Canvas v4.0</span>
+        <span class="pill-badge">Canvas v4.1</span>
       </header>
       <section class="thread">
         <div class="user-msg">

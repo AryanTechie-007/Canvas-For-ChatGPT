@@ -10,7 +10,7 @@ Transform [ChatGPT](https://chatgpt.com/) into a calm, ultra-responsive workspac
 
 ## Features
 
-- **Zero-Lag CSS-First Engine (`v4.0`)**: Streamlined pure-CSS rendering pipeline that eliminates `getComputedStyle` and `getBoundingClientRect` DOM walks, attribute-thrashing observers, and heavy `:has()` layout scans during ChatGPT streaming and typing.
+- **Zero-Lag CSS-First Engine (`v4.1`)**: Streamlined pure-CSS rendering pipeline that eliminates `getComputedStyle` and `getBoundingClientRect` DOM walks, attribute-thrashing observers, and heavy `:has()` layout scans during ChatGPT streaming and typing.
 - **Cross-Browser Compatibility**: Dedicated packages for **Chromium** (Chrome, Brave, Edge, Opera, Vivaldi, Arc) and **Mozilla Firefox** (with full `browser_specific_settings.gecko` & `data_collection_permissions`).
 - **Bundled Offline Presets**: Four built-in client-side wallpapers ready instantaneously with zero network delay — *Twilight Peaks*, *Cosmic Nebula*, *Misty Pines*, and *Northern Aurora (Animated GIF)*.
 - **Local Media Uploads**: Upload static images, animated GIFs, or looping videos (`MP4`, `WEBM`, `OGG`, `MOV`) directly from your computer. Files are converted locally to data URLs and persisted in extension storage.
@@ -41,7 +41,7 @@ Transform [ChatGPT](https://chatgpt.com/) into a calm, ultra-responsive workspac
 
 ## Browser Installation Guide
 
-Download **`canvas-for-chatgpt-v4.0.zip`** (for Chromium browsers) or **`canvas-for-chatgpt-v4.0-firefox.zip`** (for Firefox) from [GitHub Releases](https://github.com/AryanTechie-007/Canvas-For-ChatGPT/releases) and **extract the ZIP** into a permanent folder on your computer (do not delete that folder afterward—or if updating locally, replace/extract into your folder and click **Reload** (`↻`) on the extension card).
+Download **`canvas-for-chatgpt-v4.1.zip`** (for Chromium browsers) or **`canvas-for-chatgpt-v4.0-firefox.zip`** (for Firefox) from [GitHub Releases](https://github.com/AryanTechie-007/Canvas-For-ChatGPT/releases) and **extract the ZIP** into a permanent folder on your computer (do not delete that folder afterward—or if updating locally, replace/extract into your folder and click **Reload** (`↻`) on the extension card).
 
 ### Google Chrome
 1. Go to `chrome://extensions`
